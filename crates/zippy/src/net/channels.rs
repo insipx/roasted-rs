@@ -1,25 +1,22 @@
-use alloc::format;
-
-use anyhow::{Context, Result, anyhow, bail};
 use embassy_net::{
-    IpAddress, IpEndpoint, Stack, dns::DnsQueryType, tcp::TcpSocket, udp::UdpSocket,
+    IpAddress, Stack,
+    tcp::{TcpSocket, TcpWriter},
 };
-use url::Url;
 
 use super::*;
 
 #[derive(bon::Builder)]
-pub struct Channels {
-    pub stack: Stack<'static>,
-    pub ip: IpAddress,
-    pub tcp_port: u16,
+pub(super) struct Channels {
+    pub(super) stack: Stack<'static>,
+    pub(super) ip: IpAddress,
+    pub(super) tcp_port: u16,
     #[builder(default = [0u8; 128])]
-    pub rx: [u8; 128],
+    pub(super) rx: [u8; 128],
     #[builder(default = [0u8; 128])]
-    pub tx: [u8; 128],
-    pub udp_port: u16,
-    pub udp_channels: UdpChannels,
-    pub udp_host: CString,
+    pub(super) tx: [u8; 128],
+    pub(super) udp_port: u16,
+    pub(super) udp_channels: UdpChannels,
+    pub(super) udp_host: CString,
 }
 
 impl Channels {
@@ -37,37 +34,15 @@ impl Channels {
     }
 }
 
-pub struct TcpChannel<'bufs> {
-    socket: TcpSocket<'bufs>,
+pub(super) struct TcpChannels<'a> {
+    pub(super) actions: ActionStream<'a>,
+    pub(super) write: TcpWriter<'a>,
 }
 
-#[bon::bon]
-impl<'bufs> TcpChannel<'bufs> {
-    #[builder(start_fn = builder, finish_fn = connect)]
-    pub async fn connect(
-        ip: &IpAddress,
-        port: u16,
-        mut socket: TcpSocket<'bufs>,
-        stack: Stack<'static>,
-    ) -> Result<Self> {
-        let addr = IpEndpoint { addr: *ip, port };
-        socket
-            .connect(addr)
-            .await
-            .with_context(|| format!("failed to connect to tcp://{ip}:{port}"))?;
-        Ok(Self { socket })
-    }
-
-    pub fn remote_endpoint(&self) -> Option<IpEndpoint> {
-        self.socket.remote_endpoint()
-    }
-
-    pub async fn shutdown(mut self) -> Result<()> {
-        self.socket.close();
-        embassy_time::with_timeout(embassy_time::Duration::from_millis(1_000), self.socket.flush())
-            .await
-            .map_err(|_| anyhow!("TCP socket close timed out"))??;
-        Ok(())
+impl<'a> TcpChannels<'a> {
+    pub(super) fn new(socket: &'a mut TcpSocket) -> Self {
+        let (read, write) = socket.split();
+        Self { actions: ActionStream::new_embedded(read), write }
     }
 }
 

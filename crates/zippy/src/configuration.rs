@@ -1,6 +1,3 @@
-/// Max buffer size over serial connection
-pub const MAX_BUFFER_SIZE: usize = 512;
-
 pub mod net {
     pub const HOSTNAME: &str = "zippy";
 }

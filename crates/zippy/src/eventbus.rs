@@ -6,7 +6,7 @@ use embassy_sync::{
 };
 use static_cell::StaticCell;
 
-use crate::audio::{AudioChunk, IngestReceiver};
+use crate::audio::AudioChunk;
 
 /// Global events which some tasks may want to react to
 #[derive(Copy, Clone, PartialEq, Eq)]

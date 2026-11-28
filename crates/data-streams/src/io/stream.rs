@@ -8,25 +8,24 @@ use core::{
 
 #[cfg(feature = "std")]
 use embedded_io_adapters::tokio_1::FromTokio;
-use embedded_io_async::{ErrorType, Read};
+use embedded_io_async::Read;
 use futures_core::Stream;
 use futures_util::TryStream;
 use postcard::accumulator::{CobsAccumulator, FeedResult};
 
 use crate::error::{DataStreamError, Result};
 
-// TODO: need a [`Sink`] implementation for writing
 /// A Stream of some [`roasted-types`] `zippy` Request or Response type.
 /// Compatible with embedded and std environments, to be used over UART, JTAG
 /// or TCP/WebSockets
 /// Internally uses [`futures_util::stream::unfold`] and is cancellation-safe.
 /// if a `next` call is dropped, any bytes or in-progress deserialization progress
 /// is still kept for the next call.
-pub struct ZippyStream<T> {
-    inner: Pin<Box<dyn Stream<Item = Result<T>>>>,
+pub struct ZippyStream<'a, T> {
+    inner: Pin<Box<dyn Stream<Item = Result<T>> + 'a>>,
 }
 
-impl<T> Stream for ZippyStream<T> {
+impl<'a, T> Stream for ZippyStream<'a, T> {
     type Item = Result<T>;
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
@@ -34,14 +33,15 @@ impl<T> Stream for ZippyStream<T> {
     }
 }
 
-impl<T: 'static> ZippyStream<T>
+impl<'a, T: 'a> ZippyStream<'a, T>
 where
+    T: 'a,
     T: for<'de> serde::de::Deserialize<'de>,
 {
     pub fn new_embedded<S>(s: S) -> Self
     where
-        S: Read + 'static,
-        <S as ErrorType>::Error: 'static,
+        S: Read + 'a,
+        <S as embedded_io_async::ErrorType>::Error: 'static,
     {
         let stream = InnerCobsStream::<S, T, 128>::new(s);
         Self { inner: Box::pin(stream.into_stream()) }
@@ -50,7 +50,7 @@ where
     #[cfg(feature = "std")]
     pub fn new_tokio<Tk>(inner: Tk) -> Self
     where
-        Tk: tokio::io::AsyncRead + Unpin + 'static,
+        Tk: tokio::io::AsyncRead + Unpin + 'a,
     {
         let stream = embedded_io_adapters::tokio_1::FromTokio::new(inner);
         let stream = InnerCobsStream::<FromTokio<Tk>, T, 1024>::new(stream);
@@ -83,7 +83,7 @@ impl<S, T, const N: usize> InnerCobsStream<S, T, N> {
 impl<S, T, const N: usize> InnerCobsStream<S, T, N>
 where
     S: Read,
-    <S as ErrorType>::Error: 'static,
+    <S as embedded_io_async::ErrorType>::Error: 'static,
     T: for<'de> serde::de::Deserialize<'de>,
 {
     pub fn into_stream(self) -> impl Stream<Item = Result<T>> {

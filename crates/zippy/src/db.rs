@@ -104,9 +104,9 @@ impl<V> Database<'_, V> {
         let _ = cache.insert(key, value);
     }
 
-    pub async fn read(&self) -> DbReadView<'_, V> {
-        DbReadView { guard: self.cache.read().await }
-    }
+    // pub async fn read(&self) -> DbReadView<'_, V> {
+    //     DbReadView { guard: self.cache.read().await }
+    // }
 }
 
 impl<'a, V> Database<'a, V>

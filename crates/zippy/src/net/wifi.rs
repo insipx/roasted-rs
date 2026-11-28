@@ -10,7 +10,7 @@ use esp_radio::wifi::{
     sta::StationConfig,
 };
 
-use crate::{db, eventbus::Events, net::DbReader};
+use crate::{eventbus::Events, net::DbReader};
 
 /// internal args for retries/run function
 struct Args<'a> {

@@ -159,7 +159,7 @@ async fn run(
     let ingest = INGEST.init(zerocopy_channel::Channel::new(buf));
     let (tx, rx) = ingest.split();
     // setup audio and network pairs
-    let audio_comm = spawner.spawn(net::net(stack, read_db, rx)?);
+    spawner.spawn(net::net(stack, read_db, rx, COMMANDS.dyn_sender())?);
     let mic_gpio = MicrophoneGpio::builder()
         .gpio10(gpio10)
         .gpio11(gpio11)

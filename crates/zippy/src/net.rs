@@ -6,30 +6,33 @@ use core::{ffi::CStr, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail};
 use backon::{ExponentialBuilder, RetryableWithContext};
-use embassy_futures::select::{Either, select};
+use embassy_futures::select::{Either3, select3};
 use embassy_net::{
     IpAddress, IpEndpoint, Stack,
     dns::DnsQueryType,
     tcp::TcpSocket,
     udp::{PacketMetadata, UdpSocket},
 };
+use embassy_sync::channel::DynamicSender;
 use esp_hal::rng::Trng;
-use futures_util::sink::SinkExt;
-use roasted_data_streams::udp::{
-    AudioPacketHeader, AudioPacketRef, UdpDtlsSocket, embedded_net::EmbassyPeerSocket,
+use futures_util::{TryStreamExt, sink::SinkExt};
+use roasted_data_streams::{
+    udp::{AudioPacketHeader, AudioPacketRef, UdpDtlsSocket, embedded_net::EmbassyPeerSocket},
+    zippy::ActionStream,
 };
+use roasted_types::zippy::ZippyAction;
 use url::Url;
 
 use crate::{
     audio::IngestReceiver,
     configuration::{DEFAULT_DAEMON_UDP_PORT, DTLS_ROOT_CA},
-    db::{self, DbReader},
+    db::DbReader,
     eventbus::Events,
 };
 
 mod channels;
 mod wifi;
-pub use channels::*;
+use channels::*;
 pub use wifi::*;
 
 #[embassy_executor::task]
@@ -40,6 +43,7 @@ pub async fn bg_runner(mut runner: embassy_net::Runner<esp_radio::wifi::Interfac
 struct Args<'a> {
     stack: &'a Stack<'static>,
     db: &'a DbReader<String>,
+    tx: DynamicSender<'static, ZippyAction>,
     audio_ingest: &'a mut IngestReceiver<'static>,
     attempts: usize,
 }
@@ -49,9 +53,10 @@ pub async fn net(
     stack: Stack<'static>,
     db: DbReader<String>,
     mut audio_ingest: IngestReceiver<'static>,
+    tx: DynamicSender<'static, ZippyAction>,
 ) {
     tracing::info!("starting TCP/UDP channels");
-    let args = Args { stack: &stack, db: &db, audio_ingest: &mut audio_ingest, attempts: 0 };
+    let args = Args { stack: &stack, db: &db, audio_ingest: &mut audio_ingest, attempts: 0, tx };
 
     let (_, task) = (async |mut args| {
         let result = run(&mut args).await;
@@ -72,22 +77,27 @@ pub async fn net(
 
 async fn run(args: &mut Args<'_>) -> Result<()> {
     let mut subscriber = crate::eventbus::subscriber()?;
-    let Args { stack, db, audio_ingest, .. } = args;
-    let (mut rx, mut tx) = ([0u8; 128], [0u8; 128]);
-    let mut udp_channels = UdpChannels::new();
+    let Args { stack, db, audio_ingest, tx, .. } = args;
+    let udp_channels = UdpChannels::new();
     stack.wait_config_up().await;
-    let mut channels = Channels::builder().stack(stack.clone()).udp_channels(udp_channels);
+    let channels = Channels::builder().stack(stack.clone()).udp_channels(udp_channels);
     let url: Url = db.daemon_url().await.ok_or(anyhow!("no daemon url set"))?.parse()?;
     let udp_port: u16 = db.udp_port().await.unwrap_or(DEFAULT_DAEMON_UDP_PORT.into()).parse()?;
     let (ip, port) = find_ip_and_port(&url, stack).await?;
     let mut host = CString::new(url.host_str().ok_or(anyhow!("no host"))?).expect("CString failed");
     let mut channels = channels.ip(ip).tcp_port(port).udp_port(udp_port).udp_host(host).build();
-    let (mut session, mut udp_session) = setup_channels(&mut channels).await?;
+    let (mut tcp, mut udp_session) = setup_channels(&mut channels).await?;
+    let mut tcp_pair = TcpChannels::new(&mut tcp);
 
     loop {
-        match select(audio_ingest.receive(), subscriber.next_message_pure()).await {
-            Either::First(audio) => {
-                tracing::info!("sending audio packet");
+        match select3(
+            audio_ingest.receive(),
+            subscriber.next_message_pure(),
+            tcp_pair.actions.try_next(),
+        )
+        .await
+        {
+            Either3::First(audio) => {
                 udp_session
                     .send(AudioPacketRef {
                         header: AudioPacketHeader { sequence: audio.sequence, stream_id: 0 },
@@ -95,18 +105,24 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     })
                     .await?;
                 audio_ingest.receive_done();
-                tracing::info!("sent audio packet");
             }
-            Either::Second(command) => match command {
+            Either3::Second(command) => match command {
                 Events::SetDaemonUrl => {
-                    // timeout
                     embassy_time::with_timeout(
                         embassy_time::Duration::from_millis(1_000),
                         SinkExt::close(&mut udp_session),
                     )
                     .await
                     .map_err(|_| anyhow!("UDP socket close timed out"))??;
-                    session.shutdown().await?;
+                    drop(tcp_pair);
+                    tcp.close();
+                    embassy_time::with_timeout(
+                        embassy_time::Duration::from_millis(1_000),
+                        tcp.flush(),
+                    )
+                    .await
+                    .map_err(|_| anyhow!("TCP socket close timed out"))??;
+                    drop(tcp);
                     drop(udp_session);
                     let url: Url =
                         db.daemon_url().await.ok_or(anyhow!("no daemon url set"))?.parse()?;
@@ -114,18 +130,24 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     host = CString::new(url.host_str().ok_or(anyhow!("no host"))?)
                         .expect("CString failed");
                     channels.new_addr(ip, Some(port), None, host);
-                    (session, udp_session) = setup_channels(&mut channels).await?;
+                    (tcp, udp_session) = setup_channels(&mut channels).await?;
+                    tcp_pair = TcpChannels::new(&mut tcp);
                 }
                 _ => continue,
             },
+            Either3::Third(action) => {
+                let Some(action) = action? else {
+                    break Ok(());
+                };
+                tx.send(action).await;
+            }
         }
     }
-    Ok(())
 }
 
 async fn setup_channels<'a>(
     channels: &'a mut Channels,
-) -> Result<(TcpChannel<'a>, UdpDtlsSocket<'a>)> {
+) -> Result<(TcpSocket<'a>, UdpDtlsSocket<'a>)> {
     let (r1, r2) = embassy_futures::join::join(
         setup_tcp(
             channels.ip,
@@ -154,13 +176,13 @@ async fn setup_tcp<'a>(
     stack: &Stack<'static>,
     rx: &'a mut [u8],
     tx: &'a mut [u8],
-) -> Result<TcpChannel<'a>> {
+) -> Result<TcpSocket<'a>> {
     let mut tcp = TcpSocket::new(*stack, rx, tx);
     tcp.set_keep_alive(Some(embassy_time::Duration::from_secs(5)));
-    let tcp_channel =
-        TcpChannel::builder().stack(*stack).ip(&ip).port(port).socket(tcp).connect().await?;
-    tracing::info!(addr = ?tcp_channel.remote_endpoint(), "tcp connected");
-    Ok(tcp_channel)
+    let addr = IpEndpoint { addr: ip, port };
+    tcp.connect(addr).await.with_context(|| format!("failed to connect to tcp://{ip}:{port}"))?;
+    tracing::info!(addr = ?tcp.remote_endpoint(), "tcp connected");
+    Ok(tcp)
 }
 
 async fn setup_udp<'a>(

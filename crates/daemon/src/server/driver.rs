@@ -6,27 +6,31 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use color_eyre::eyre::{Context, Result, bail};
+use color_eyre::eyre::{Context, Result};
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
 use roasted_db::Db;
-use tokio::net::{TcpStream, tcp::OwnedWriteHalf};
+use roasted_types::zippy::ZippyAction;
+use tokio::{
+    io::{AsyncWrite, AsyncWriteExt},
+    net::{TcpStream, tcp::OwnedWriteHalf},
+};
 use url::Url;
 
 use crate::listeners::{audio::AudioListener, gaggimate::GaggimateListener};
 
 pub struct RoastedDriver {
     gaggimate: Url,
-    responses: ResponseStream,
+    responses: ResponseStream<'static>,
     db: PathBuf,
-    _tcp_write: OwnedWriteHalf,
+    tcp_write: OwnedWriteHalf,
     audio: AudioListener,
 }
 
 impl RoastedDriver {
     pub fn new(gaggimate: Url, socket: TcpStream, db: PathBuf, audio: AudioListener) -> Self {
         let (read, write) = socket.into_split();
-        Self { gaggimate, responses: ResponseStream::new_tokio(read), _tcp_write: write, db, audio }
+        Self { gaggimate, responses: ResponseStream::new_tokio(read), tcp_write: write, db, audio }
     }
 
     /// Run the driver
@@ -38,7 +42,7 @@ impl RoastedDriver {
 /// Orchestrate the roasted daemon.
 /// Spawned when a zippy connects and closes when it disconnects.
 async fn run(driver: RoastedDriver) -> Result<()> {
-    let RoastedDriver { gaggimate, mut responses, db, mut audio, .. } = driver;
+    let RoastedDriver { gaggimate, mut responses, db, mut audio, mut tcp_write, .. } = driver;
     let mut listener = GaggimateListener::connect(&gaggimate, Duration::from_secs(30)).await?;
     tracing::info!(url = %gaggimate, "connected to gaggimate");
 
@@ -53,6 +57,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 // derive features
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
+                listen_for_shot_remarks(&mut tcp_write).await?;
                 // give judgement
                 // conversation sequence
                 // end
@@ -61,7 +66,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 let Some((header, pcm)) = audio? else {
                     break;
                 };
-                tracing::debug!(sequence = header.sequence, len = pcm.len(), "received audio");
+                tracing::info!(sequence = header.sequence, len = pcm.len(), "received audio");
             },
             response = responses.try_next() => {
                 let Some(response) = response.wrap_err("while reading tcp connection from daemon to zippy")? else {
@@ -71,5 +76,13 @@ async fn run(driver: RoastedDriver) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+/// start the audio listen sequence
+async fn listen_for_shot_remarks(mut write: impl AsyncWrite + Unpin) -> Result<()> {
+    let mut buffer = [0u8; std::mem::size_of::<ZippyAction>()];
+    let cmd = postcard::to_slice_cobs(&ZippyAction::Listen, &mut buffer)?;
+    write.write_all(cmd).await?;
     Ok(())
 }

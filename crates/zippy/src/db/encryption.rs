@@ -47,9 +47,4 @@ impl<'a, V> Database<'a, V> {
     pub(super) fn nonce(&mut self) -> XNonce {
         XNonce::generate_from_rng(&mut self.rng)
     }
-
-    #[cfg(not(feature = "debug"))]
-    fn key(&mut self) -> Key<XChaCha20Poly1305> {
-        Key::<XChaCha20Poly1305>::generate_from_rng(&mut self.rng)
-    }
 }

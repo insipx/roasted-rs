@@ -1,5 +1,5 @@
-use anyhow::{Result, anyhow};
-use backon::{ExponentialBuilder, Retryable, RetryableWithContext};
+use anyhow::{Result, anyhow, bail};
+use backon::{ExponentialBuilder, RetryableWithContext};
 use embassy_sync::{
     blocking_mutex::raw::NoopRawMutex,
     zerocopy_channel::{Receiver, Sender},
@@ -8,8 +8,9 @@ use embassy_time::{Duration, Instant};
 use es7210::{CodecConfig, I2sBits, I2sFormat, MicBias, MicGain};
 use esp_hal::{
     Async,
+    dma::DmaRxStreamBuf,
     i2c::master::{Config, I2c},
-    i2s::master::{Channels, DataFormat, I2s, I2sRx, TdmConfig},
+    i2s::master::{Channels, DataFormat, I2s, I2sRxDmaTransfer, TdmConfig},
     peripherals::{DMA_CH0, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, I2C0, I2S0},
     time::Rate,
 };
@@ -51,6 +52,7 @@ struct Args<'a> {
     gpio: &'a mut MicrophoneGpio,
     /// channel to the network task
     tx: &'a mut IngestSender<'static>,
+    dma_buf: Option<DmaRxStreamBuf>,
     attempt: usize,
 }
 
@@ -62,13 +64,15 @@ pub async fn ingest(
     mut dma: DMA_CH0<'static>,
     mut tx: IngestSender<'static>,
 ) {
+    let buf = esp_hal::dma_rx_stream_buffer!(7680, 960);
     tracing::info!("starting Audio ingest");
-    let mut args = Args {
+    let args = Args {
         i2s: &mut i2s,
         i2c: &mut i2c,
         dma: &mut dma,
         gpio: &mut gpio,
         tx: &mut tx,
+        dma_buf: Some(buf),
         attempt: 0,
     };
 
@@ -93,7 +97,7 @@ pub async fn ingest(
 }
 
 async fn run(args: &mut Args<'_>) -> Result<()> {
-    let Args { i2s, dma, i2c, gpio, tx, .. } = args;
+    let Args { i2s, dma, i2c, gpio, tx, dma_buf, .. } = args;
 
     // setup the ES7210 chip (for microphone) and i2c bus (at address 0x40, 0x41, 0x43)
     let config = TdmConfig::new_tdm_philips()
@@ -114,27 +118,46 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
         tdm_enable: false,
     };
     codec.config_codec(&mut i2c, &cfg).map_err(|_| anyhow!("codec configuration failed"))?;
+    let i2s = I2s::new(i2s.reborrow(), dma.reborrow(), config)?.into_async();
+    let mut rx = i2s
+        .with_mclk(gpio.gpio12.reborrow())
+        .i2s_rx
+        .with_bclk(gpio.gpio13.reborrow())
+        .with_ws(gpio.gpio14.reborrow())
+        .with_din(gpio.gpio15.reborrow())
+        .build();
+
     let mut subscriber = crate::eventbus::subscriber()?;
     loop {
         match subscriber.next_message_pure().await {
             Events::BeginListening => {
-                capture_audio_for(Duration::from_secs(10), i2s, dma, config, gpio, tx).await?
+                let buf = dma_buf.take().unwrap();
+                // if read fails we're left with dangling point for dma_buf.
+                // The question is: how can a rx.read(buf) fail here?
+                let mut capture = match rx.read(buf) {
+                    Err((e, _rx, buf)) => {
+                        *dma_buf = Some(buf);
+                        bail!("{e:?}");
+                    }
+                    Ok(c) => c,
+                };
+                let result = capture_audio_for(Duration::from_secs(10), tx, &mut capture).await;
+                let (new_rx, buf) = capture.stop();
+                *dma_buf = Some(buf);
+                rx = new_rx;
+                result?;
             }
             _ => continue,
         }
         args.attempt = 0;
     }
-    Ok(())
 }
 
 /// Capture 'Duration' of audio
 async fn capture_audio_for(
     capture_duration: Duration,
-    i2s: &mut I2S0<'static>,
-    dma: &mut DMA_CH0<'static>,
-    config: TdmConfig,
-    gpio: &mut MicrophoneGpio,
     tx: &mut IngestSender<'_>,
+    capture: &mut I2sRxDmaTransfer<'_, Async, DmaRxStreamBuf>,
 ) -> Result<()> {
     tracing::info!(capture_duration_ms = capture_duration.as_millis(), "listening for audio");
     // | Size                            | Capture time           |
@@ -142,18 +165,7 @@ async fn capture_audio_for(
     // | 960 bytes per DMA block         | 5 ms                   |
     // | 1,920 bytes in the audio array  | 10 ms                  |
     // | 7,680 bytes in the DMA ring     | 40 ms                  |
-    let mut i2s = I2s::new(i2s.reborrow(), dma.reborrow(), config)?.into_async();
-    let rx = i2s
-        .with_mclk(gpio.gpio12.reborrow())
-        .i2s_rx
-        .with_bclk(gpio.gpio13.reborrow())
-        .with_ws(gpio.gpio14.reborrow())
-        .with_din(gpio.gpio15.reborrow())
-        .build();
-    let buf = esp_hal::dma_rx_stream_buffer!(7680, 960);
-    let mut capture = rx.read(buf).map_err(|e| anyhow!("failed to capture audio {e:?}"))?;
     let mut audio = [0u8; 960];
-    let mut chunks_since_log = 0;
     let mut now = Instant::now();
     let until = now + capture_duration;
     let mut sequence = 0;
@@ -171,11 +183,12 @@ async fn capture_audio_for(
             // https://docs.espressif.com/projects/rust/esp-hal/1.2.0/esp32s3/esp_hal/dma/struct.DmaRxStreamBufView.html
             filled += capture.pop(&mut audio[filled..]);
         }
-        let mut buf = tx.send().await;
+        let buf = tx.send().await;
         *buf = AudioChunk { sequence, pcm: audio };
         tx.send_done();
         now = Instant::now();
         sequence += 1;
     }
+    capture.wait_for_done_async().await.map_err(|e| anyhow!("{e:?}"))?;
     Ok(())
 }
