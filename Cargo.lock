@@ -3354,6 +3354,7 @@ dependencies = [
 name = "roasted-daemon"
 version = "0.1.0"
 dependencies = [
+ "backon",
  "bon",
  "color-eyre",
  "critical-section",

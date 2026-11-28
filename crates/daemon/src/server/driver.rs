@@ -4,14 +4,13 @@
 //!  - Handles communication with Ollama local LLM
 //!  - Spawned by server upon connection with Zippy
 
-use std::{net::SocketAddr, path::PathBuf};
+use std::{path::PathBuf, time::Duration};
 
 use color_eyre::eyre::Result;
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
 use roasted_db::Db;
 use tokio::net::{TcpStream, tcp::OwnedWriteHalf};
-use tokio_tungstenite::tungstenite::handshake::client::Response;
 use url::Url;
 
 use crate::{
@@ -44,8 +43,8 @@ impl RoastedDriver {
 async fn run(driver: RoastedDriver) -> Result<()> {
     let RoastedDriver { gaggimate, mut responses, db, dtls, .. } = driver;
     // TODO: Add a timeout/retry loop
-    let mut listener = GaggimateListener::connect(&gaggimate).await?;
-    tracing::info!("connected to gaggimate");
+    let mut listener = GaggimateListener::connect(&gaggimate, Duration::from_secs(30)).await?;
+    tracing::info!(url = %gaggimate, "connected to gaggimate");
     let audio = AudioListener::connect("0.0.0.0:54444".parse()?, &dtls.cert, &dtls.key);
 
     let mut audio = tokio::select! {

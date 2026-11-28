@@ -1,16 +1,18 @@
 use std::{
     pin::Pin,
     task::{Context, Poll, ready},
+    time::Duration,
 };
 
-use color_eyre::eyre::Result;
+use backon::{ExponentialBuilder, Retryable};
+use color_eyre::eyre::{Context as _, Result};
 use futures::{Stream, TryStream};
 use pin_project_lite::pin_project;
 use roasted_types::{
     daemon::{GaggimateState, Merge, ShotSet},
     ws::gaggimate::Message as GmMessage,
 };
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message as WsMessage, error::Error as TungError},
@@ -32,12 +34,17 @@ pin_project! {
 
 impl GaggimateListener {
     /// Connect the Listener to a Gaggimate device at `url`.
-    pub async fn connect(url: &Url) -> Result<Self> {
-        Ok(Self {
-            inner: GaggimateStream::connect(url).await?,
-            current_state: GaggimateState::default(),
-            frames: Vec::default(),
-        })
+    pub async fn connect(url: &Url, timeout_duration: Duration) -> Result<Self> {
+        let mut attempts = 0;
+        let stream = (|| GaggimateStream::connect(url, timeout_duration))
+            .retry(ExponentialBuilder::default())
+            .sleep(tokio::time::sleep)
+            .notify(|err: &color_eyre::eyre::Error, dur: Duration| {
+                tracing::info!(attempts, ?err, duration = ?dur, "retrying gaggimate connection");
+                attempts += 1;
+            })
+            .await?;
+        Ok(Self { inner: stream, current_state: GaggimateState::default(), frames: Vec::default() })
     }
 }
 
@@ -82,9 +89,11 @@ impl<S> GaggimateStream<S> {
 }
 
 impl GaggimateStream<WsStream> {
-    async fn connect(url: &Url) -> Result<Self> {
-        let (stream, _response) = connect_async(url).await?;
-        Ok(Self { inner: stream })
+    async fn connect(url: &Url, timeout_duration: Duration) -> Result<Self> {
+        let (stream, _response) = tokio::time::timeout(timeout_duration, connect_async(url))
+            .await
+            .wrap_err("timed out connecting to Gaggimate")??;
+        Ok(Self::new(stream))
     }
 }
 
