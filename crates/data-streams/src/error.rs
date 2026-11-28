@@ -5,7 +5,8 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum DataStreamError {
-    // this is a bit lazy but OK for now
+    // this is tricky because the error types of different Read implementations
+    // vary between embedded and std
     #[error("{0}")]
     ReadFailed(String),
 }

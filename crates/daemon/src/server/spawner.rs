@@ -23,7 +23,7 @@ pub async fn server(
     let socket = TcpSocket::new_v4()?;
     let keepalive = TcpKeepalive::new()
         .with_time(Duration::from_secs(10))
-        .with_interval(Duration::from_secs(3))
+        .with_interval(Duration::from_secs(5))
         .with_retries(3);
     SockRef::from(&socket).set_tcp_keepalive(&keepalive)?;
     socket.bind(format!("0.0.0.0:{port}").parse()?)?;

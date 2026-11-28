@@ -6,7 +6,7 @@ use core::{
 use futures_core::Stream;
 use roasted_types::zippy::{CliAction, ZippyResponse};
 
-use crate::{cobs_stream::ZippyStream, error::Result};
+use crate::{error::Result, io::ZippyStream};
 
 macro_rules! zippy_stream {
     ($(#[$meta:meta])* $vis:vis struct $name:ident($item:ty);) => {

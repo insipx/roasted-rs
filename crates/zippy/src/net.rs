@@ -157,7 +157,6 @@ async fn setup_tcp<'a>(
 ) -> Result<TcpChannel<'a>> {
     let mut tcp = TcpSocket::new(*stack, rx, tx);
     tcp.set_keep_alive(Some(embassy_time::Duration::from_secs(5)));
-    tcp.set_timeout(Some(embassy_time::Duration::from_secs(10)));
     let tcp_channel =
         TcpChannel::builder().stack(*stack).ip(&ip).port(port).socket(tcp).connect().await?;
     tracing::info!(addr = ?tcp_channel.remote_endpoint(), "tcp connected");

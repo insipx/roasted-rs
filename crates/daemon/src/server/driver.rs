@@ -6,7 +6,7 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use color_eyre::eyre::{Context, Result};
+use color_eyre::eyre::{Context, Result, bail};
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
 use roasted_db::Db;
@@ -64,7 +64,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 tracing::debug!(sequence = header.sequence, len = pcm.len(), "received audio");
             },
             response = responses.try_next() => {
-                let Some(response) = response.wrap_err("reading tcp connection to zippy")? else {
+                let Some(response) = response.wrap_err("while reading tcp connection from daemon to zippy")? else {
                     break;
                 };
                 tracing::info!("got zippy response {:?}", response);
