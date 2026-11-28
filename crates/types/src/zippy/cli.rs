@@ -8,7 +8,7 @@ use zeroize::Zeroize;
 
 /// Possible actions to configure/interact with Zippy over a USB Serial interface
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub enum CliAction {
+pub enum ZippyAction {
     /// Just say hello
     #[default]
     SayHello,
@@ -22,14 +22,14 @@ pub enum CliAction {
     Listen,
 }
 
-impl core::fmt::Display for CliAction {
+impl core::fmt::Display for ZippyAction {
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
         match self {
-            CliAction::SayHello => write!(f, "SayHello"),
-            CliAction::InitWifi(_) => write!(f, "InitWifi"),
-            CliAction::ListPorts => write!(f, "ListPorts"),
-            CliAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
-            CliAction::Listen => write!(f, "Listen"),
+            ZippyAction::SayHello => write!(f, "SayHello"),
+            ZippyAction::InitWifi(_) => write!(f, "InitWifi"),
+            ZippyAction::ListPorts => write!(f, "ListPorts"),
+            ZippyAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
+            ZippyAction::Listen => write!(f, "Listen"),
         }
     }
 }

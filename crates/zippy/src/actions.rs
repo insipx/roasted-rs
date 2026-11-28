@@ -10,7 +10,7 @@ use postcard::{
     ser_flavors::{Cobs, Slice},
     serialize_with_flavor,
 };
-use roasted_types::zippy::{CliAction, InitWifi, ZippyResponse};
+use roasted_types::zippy::{InitWifi, ZippyAction, ZippyResponse};
 
 use crate::{
     db::{self, Database},
@@ -21,7 +21,7 @@ pub struct CommandExecutor {
     db: Database<'static, String>,
     uart_tx: UartTx<'static, Async>,
     // internal msg channel
-    rx: DynamicReceiver<'static, CliAction>,
+    rx: DynamicReceiver<'static, ZippyAction>,
     publisher: EventPublisher,
 }
 
@@ -41,7 +41,7 @@ impl CommandExecutor {
     pub fn new(
         db: Database<'static, String>,
         uart_tx: UartTx<'static, Async>,
-        rx: DynamicReceiver<'static, CliAction>,
+        rx: DynamicReceiver<'static, ZippyAction>,
     ) -> Result<Self> {
         let publisher = crate::eventbus::publisher()?;
         Ok(Self { db, uart_tx, rx, publisher })
@@ -51,10 +51,10 @@ impl CommandExecutor {
         let action = self.rx.receive().await;
         tracing::debug!(action = %action, "processing action");
         match action {
-            CliAction::SayHello => {
+            ZippyAction::SayHello => {
                 self.send(new_message("Hello, this is Zippy!")?).await?;
             }
-            CliAction::InitWifi(w) => {
+            ZippyAction::InitWifi(w) => {
                 let InitWifi { ssid, password } = w;
                 self.db.put(db::Keys::SSID, ssid).await;
                 self.db.put(db::Keys::WIPW, password).await;
@@ -65,8 +65,8 @@ impl CommandExecutor {
                 self.send(new_message("written")?).await?;
                 self.publisher.publish_immediate(Events::SetWiFi);
             }
-            CliAction::ListPorts => todo!(),
-            CliAction::SetDaemonUrl(u) => {
+            ZippyAction::ListPorts => todo!(),
+            ZippyAction::SetDaemonUrl(u) => {
                 self.db.put(db::Keys::DURL, u.to_string()).await;
                 if let Err(e) = self.db.flush().await {
                     self.send(new_emessage(alloc::format!("Error saving daemon url {e}"))?).await?;
@@ -75,7 +75,7 @@ impl CommandExecutor {
                 self.publisher.publish_immediate(Events::SetDaemonUrl);
                 tracing::info!("daemon url set");
             }
-            CliAction::Listen => {
+            ZippyAction::Listen => {
                 self.publisher.publish_immediate(Events::BeginListening);
             }
         }

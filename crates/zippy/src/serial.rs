@@ -3,7 +3,7 @@ use bon::Builder;
 use embassy_sync::channel::DynamicSender;
 use esp_backtrace as _;
 use esp_hal::Async;
-use roasted_types::zippy::CliAction;
+use roasted_types::zippy::ZippyAction;
 
 use crate::configuration::MAX_BUFFER_SIZE;
 
@@ -11,7 +11,7 @@ use crate::configuration::MAX_BUFFER_SIZE;
 pub struct UartCli {
     uart_rx: esp_hal::uart::UartRx<'static, Async>,
     // internal message sender
-    tx: DynamicSender<'static, CliAction>,
+    tx: DynamicSender<'static, ZippyAction>,
 }
 
 #[embassy_executor::task]
@@ -37,9 +37,9 @@ async fn run(mut rw: UartCli) -> Result<()> {
     }
 }
 
-fn decode_action(rbuf: &[u8]) -> Result<CliAction> {
+fn decode_action(rbuf: &[u8]) -> Result<ZippyAction> {
     let mut action_buffer: heapless::Vec<_, MAX_BUFFER_SIZE> = heapless::Vec::new();
     action_buffer.extend_from_slice(rbuf)?;
-    let action: CliAction = postcard::from_bytes_cobs(action_buffer.as_mut_slice())?;
+    let action: ZippyAction = postcard::from_bytes_cobs(action_buffer.as_mut_slice())?;
     Ok(action)
 }

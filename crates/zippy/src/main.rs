@@ -119,7 +119,7 @@ async fn run(
 
     // init serial connection
     tracing::info!("spawning tasks");
-    static COMMANDS: Channel<CriticalSectionRawMutex, roasted_types::zippy::CliAction, 8> =
+    static COMMANDS: Channel<CriticalSectionRawMutex, roasted_types::zippy::ZippyAction, 8> =
         Channel::new();
     let (uart_rx, uart_tx) = rw.split();
     let uart = serial::UartCli::builder().uart_rx(uart_rx).tx(COMMANDS.dyn_sender()).build();

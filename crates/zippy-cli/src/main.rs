@@ -3,7 +3,7 @@ use std::time::Duration;
 use color_eyre::{Result, eyre::bail};
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
-use roasted_types::zippy::{CliAction, ZippyResponse};
+use roasted_types::zippy::{ZippyAction, ZippyResponse};
 use tokio::io::AsyncWriteExt;
 use tokio_serial::SerialPortBuilderExt;
 
@@ -17,7 +17,7 @@ async fn main() -> Result<()> {
     let args = args::parse_args()?;
     let args::Args { ref action, .. } = args;
 
-    if action == &CliAction::ListPorts {
+    if action == &ZippyAction::ListPorts {
         actions::list_ports::run()?;
         std::process::exit(0);
     }
@@ -37,7 +37,7 @@ async fn drive(args: args::Args) -> Result<()> {
         .timeout(Duration::from_secs(5))
         .open_native_async()?;
 
-    let mut buffer = [0u8; std::mem::size_of::<CliAction>()];
+    let mut buffer = [0u8; std::mem::size_of::<ZippyAction>()];
     let frame = postcard::to_slice_cobs(&action, &mut buffer)?;
     port.write_all(frame).await?;
     port.flush().await?;

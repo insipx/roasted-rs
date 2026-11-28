@@ -6,7 +6,7 @@ use color_eyre::{
 };
 use dialoguer::Password;
 use lexopt::{Parser, prelude::*};
-use roasted_types::zippy::{CliAction, InitWifi};
+use roasted_types::zippy::{InitWifi, ZippyAction};
 
 fn err(name: &str) -> String {
     format!("failed to parse argument `{name}`")
@@ -15,10 +15,10 @@ fn err(name: &str) -> String {
 #[derive(Clone, Debug, Default)]
 pub struct Args {
     pub device: Option<PathBuf>,
-    pub action: CliAction,
+    pub action: ZippyAction,
 }
 
-/// The CLI Action for lexopt. Must reflect [`CliAction`].
+/// The CLI Action for lexopt. Must reflect [`ZippyAction`].
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 enum Command {
     #[default]
@@ -43,12 +43,12 @@ impl FromStr for Command {
             "set_daemon_url" | "set-daemon-url" | "setdaemonurl" => Ok(Self::SetDaemonUrl),
             "list_ports" | "list-ports" | "listports" | "ports" => Ok(Self::ListPorts),
             "listen" => Ok(Self::Listen),
-            _ => bail!("unknown command: `{}` for `CliAction`", s),
+            _ => bail!("unknown command: `{}` for `ZippyAction`", s),
         }
     }
 }
 
-fn parse_wifi(parser: &mut Parser) -> Result<CliAction> {
+fn parse_wifi(parser: &mut Parser) -> Result<ZippyAction> {
     let mut ssid = None;
 
     while let Some(args) = parser.next()? {
@@ -71,10 +71,10 @@ fn parse_wifi(parser: &mut Parser) -> Result<CliAction> {
     let password =
         Password::new().with_prompt("Wi-Fi password").allow_empty_password(true).interact()?;
 
-    Ok(CliAction::InitWifi(InitWifi::builder().ssid(ssid).password(password).build()))
+    Ok(ZippyAction::InitWifi(InitWifi::builder().ssid(ssid).password(password).build()))
 }
 
-fn parse_durl(parser: &mut Parser) -> Result<CliAction> {
+fn parse_durl(parser: &mut Parser) -> Result<ZippyAction> {
     let mut url = None;
 
     while let Some(args) = parser.next()? {
@@ -94,7 +94,7 @@ fn parse_durl(parser: &mut Parser) -> Result<CliAction> {
         bail!("`url` must be specified with `-u` or `--url`");
     };
 
-    Ok(CliAction::SetDaemonUrl(url))
+    Ok(ZippyAction::SetDaemonUrl(url))
 }
 
 pub fn parse_args() -> Result<Args> {
@@ -110,11 +110,11 @@ pub fn parse_args() -> Result<Args> {
             Value(val) => {
                 let cmd = Command::from_str(&val.string()?)?;
                 action = match cmd {
-                    Command::SayHello => Some(CliAction::SayHello),
+                    Command::SayHello => Some(ZippyAction::SayHello),
                     Command::InitWifi => Some(parse_wifi(&mut parser)?),
-                    Command::ListPorts => Some(CliAction::ListPorts),
+                    Command::ListPorts => Some(ZippyAction::ListPorts),
                     Command::SetDaemonUrl => Some(parse_durl(&mut parser)?),
-                    Command::Listen => Some(CliAction::Listen),
+                    Command::Listen => Some(ZippyAction::Listen),
                 };
                 break;
             }
@@ -128,7 +128,7 @@ pub fn parse_args() -> Result<Args> {
         }
     }
 
-    let action = action.unwrap_or(CliAction::SayHello);
+    let action = action.unwrap_or(ZippyAction::SayHello);
 
     Ok(Args { device, action })
 }

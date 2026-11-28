@@ -4,7 +4,7 @@ use core::{
 };
 
 use futures_core::Stream;
-use roasted_types::zippy::{CliAction, ZippyResponse};
+use roasted_types::zippy::{ZippyAction, ZippyResponse};
 
 use crate::{error::Result, io::ZippyStream};
 
@@ -48,7 +48,7 @@ zippy_stream! {
     /// Internally uses [`futures_util::stream::unfold`] and is cancellation-safe.
     /// if a `next` call is dropped, any bytes or in-progress deserialization progress
     /// is still kept for the next call.
-    pub struct ActionStream(CliAction);
+    pub struct ActionStream(ZippyAction);
 }
 
 zippy_stream! {
