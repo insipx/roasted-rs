@@ -1,3 +1,4 @@
+use alloc::sync::Arc;
 use core::{
     io,
     net::SocketAddr,
@@ -9,12 +10,12 @@ use tokio::{io::ReadBuf, net::UdpSocket};
 use super::UdpSocket as UdpSocketT;
 
 pub struct UdpSocketPeer {
-    socket: tokio::net::UdpSocket,
+    socket: Arc<tokio::net::UdpSocket>,
     peer: SocketAddr,
 }
 
 impl UdpSocketPeer {
-    pub fn new(socket: UdpSocket, peer: SocketAddr) -> Self {
+    pub fn new(socket: Arc<UdpSocket>, peer: SocketAddr) -> Self {
         Self { socket, peer }
     }
 }

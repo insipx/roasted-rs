@@ -12,7 +12,7 @@ use roasted_types::{
     daemon::{GaggimateState, Merge, ShotSet},
     ws::gaggimate::Message as GmMessage,
 };
-use tokio::{net::TcpStream, time::timeout};
+use tokio::net::TcpStream;
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message as WsMessage, error::Error as TungError},

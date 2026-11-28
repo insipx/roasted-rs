@@ -14,7 +14,7 @@ mod server;
 #[tokio::main(flavor = "local")]
 async fn main() -> Result<()> {
     color_eyre::install()?;
-    let Args { gaggimate, tcp_port, udp_port: _, loki } = args::parse_args()?;
+    let Args { gaggimate, tcp_port, udp_port, loki } = args::parse_args()?;
 
     if let Some(loki_url) = loki {
         let (layer, task) = tracing_loki::builder()
@@ -36,8 +36,9 @@ async fn main() -> Result<()> {
     let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let keys = DtlsKeys::new()?;
     psa::init()?;
-    let handle = tokio::task::spawn_local(server::tcp::server(
+    let handle = tokio::task::spawn_local(server::spawner::server(
         tcp_port,
+        udp_port,
         gaggimate,
         PathBuf::from(db_url),
         keys,

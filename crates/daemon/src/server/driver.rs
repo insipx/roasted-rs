@@ -6,30 +6,27 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Context, Result};
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
 use roasted_db::Db;
 use tokio::net::{TcpStream, tcp::OwnedWriteHalf};
 use url::Url;
 
-use crate::{
-    listeners::{audio::AudioListener, gaggimate::GaggimateListener},
-    server::dtls::DtlsKeys,
-};
+use crate::listeners::{audio::AudioListener, gaggimate::GaggimateListener};
 
 pub struct RoastedDriver {
     gaggimate: Url,
     responses: ResponseStream,
     db: PathBuf,
-    dtls: DtlsKeys,
-    tcp_write: OwnedWriteHalf,
+    _tcp_write: OwnedWriteHalf,
+    audio: AudioListener,
 }
 
 impl RoastedDriver {
-    pub fn new(gaggimate: Url, socket: TcpStream, db: PathBuf, dtls: DtlsKeys) -> Self {
+    pub fn new(gaggimate: Url, socket: TcpStream, db: PathBuf, audio: AudioListener) -> Self {
         let (read, write) = socket.into_split();
-        Self { gaggimate, responses: ResponseStream::new_tokio(read), tcp_write: write, db, dtls }
+        Self { gaggimate, responses: ResponseStream::new_tokio(read), _tcp_write: write, db, audio }
     }
 
     /// Run the driver
@@ -41,27 +38,10 @@ impl RoastedDriver {
 /// Orchestrate the roasted daemon.
 /// Spawned when a zippy connects and closes when it disconnects.
 async fn run(driver: RoastedDriver) -> Result<()> {
-    let RoastedDriver { gaggimate, mut responses, db, dtls, .. } = driver;
-    // TODO: Add a timeout/retry loop
+    let RoastedDriver { gaggimate, mut responses, db, mut audio, .. } = driver;
     let mut listener = GaggimateListener::connect(&gaggimate, Duration::from_secs(30)).await?;
     tracing::info!(url = %gaggimate, "connected to gaggimate");
-    let audio = AudioListener::connect("0.0.0.0:54444".parse()?, &dtls.cert, &dtls.key);
 
-    let mut audio = tokio::select! {
-        udp = audio => {
-            udp
-        },
-        // in case we need to restart con b/c of a tcp reconnect
-        response = responses.try_next() => {
-            let Some(response) = response? else {
-                return Ok(());
-            };
-            tracing::info!("got zippy response {:?}", response);
-            panic!("Received zippy response before udp conn");
-        }
-    }?;
-
-    tracing::info!(port = 54444, "connected to UDP socket");
     let mut db = Db::connect(&db)?;
     loop {
         tokio::select! {
@@ -84,7 +64,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 tracing::debug!(sequence = header.sequence, len = pcm.len(), "received audio");
             },
             response = responses.try_next() => {
-                let Some(response) = response? else {
+                let Some(response) = response.wrap_err("reading tcp connection to zippy")? else {
                     break;
                 };
                 tracing::info!("got zippy response {:?}", response);

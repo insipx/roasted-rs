@@ -1,7 +1,7 @@
 use std::{
     ffi::CStr,
-    net::SocketAddr,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
 };
 
@@ -22,14 +22,10 @@ pin_project! {
 impl AudioListener {
     /// Create a DTLS/UDP audio listener bound to a single Zippy peer.
     pub async fn connect(
-        address: SocketAddr,
+        socket: Arc<UdpSocket>,
         certificate_chain: &CStr,
         private_key: &CStr,
     ) -> Result<Self> {
-        let socket = UdpSocket::bind(address)
-            .await
-            .wrap_err_with(|| format!("audio listener failed binding to {address}"))?;
-
         let peer = socket.peek_sender().await.wrap_err("no audio peer")?;
         let transport = UdpSocketPeer::new(socket, peer);
         let inner = UdpDtlsSocket::new_server(
@@ -41,7 +37,7 @@ impl AudioListener {
         )
         .wrap_err_with(|| format!("failed DTLS setup for {peer}"))?;
 
-        tracing::info!(%address, "listening for DTLS audio");
+        tracing::info!(%peer, "listening for DTLS audio");
         Ok(Self { inner })
     }
 }

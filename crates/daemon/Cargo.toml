@@ -17,6 +17,7 @@ roasted-data-streams.workspace = true
 roasted-db.workspace = true
 roasted-types = { workspace = true, features = ["all"] }
 serde_json.workspace = true
+socket2 = { version = "0.6", features = ["all"] }
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 tracing.workspace = true
