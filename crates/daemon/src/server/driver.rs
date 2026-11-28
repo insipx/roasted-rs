@@ -10,8 +10,9 @@ use color_eyre::eyre::{Context, Result};
 use futures::TryStreamExt;
 use roasted_data_streams::zippy::ResponseStream;
 use roasted_db::Db;
-use roasted_types::zippy::ZippyAction;
+use roasted_types::zippy::{ZippyAction, ZippyResponse};
 use tokio::{
+    fs::File,
     io::{AsyncWrite, AsyncWriteExt},
     net::{TcpStream, tcp::OwnedWriteHalf},
 };
@@ -47,6 +48,8 @@ async fn run(driver: RoastedDriver) -> Result<()> {
     tracing::info!(url = %gaggimate, "connected to gaggimate");
 
     let mut db = Db::connect(&db)?;
+    let mut audio_buffer = Vec::new();
+
     loop {
         tokio::select! {
             frames = listener.try_next() => {
@@ -63,16 +66,27 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 // end
             },
             audio = audio.try_next() => {
-                let Some((header, pcm)) = audio? else {
+                let Some((_header, pcm)) = audio? else {
                     break;
                 };
-                tracing::info!(sequence = header.sequence, len = pcm.len(), "received audio");
+                audio_buffer.extend_from_slice(&pcm);
             },
             response = responses.try_next() => {
                 let Some(response) = response.wrap_err("while reading tcp connection from daemon to zippy")? else {
                     break;
                 };
-                tracing::info!("got zippy response {:?}", response);
+                match response {
+                    ZippyResponse::EndListening => {
+                        tracing::info!(len =audio_buffer.len(), "received audio");
+                        let time = jiff::Timestamp::now();
+                        let name = format!("audiotest-{}.pcm", time.as_second());
+                        let mut audio_file = File::options().append(true).create(true).open(name).await?;
+                        audio_file.write_all(audio_buffer.as_slice()).await?;
+                        audio_buffer.clear();
+
+                    },
+                    r => tracing::info!("got a zippy response {:?}", r),
+                }
             }
         }
     }

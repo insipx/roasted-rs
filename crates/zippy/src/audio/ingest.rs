@@ -128,6 +128,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
         .build();
 
     let mut subscriber = crate::eventbus::subscriber()?;
+    let publisher = crate::eventbus::publisher()?;
     loop {
         match subscriber.next_message_pure().await {
             Events::BeginListening => {
@@ -145,6 +146,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 let (new_rx, buf) = capture.stop();
                 *dma_buf = Some(buf);
                 rx = new_rx;
+                publisher.publish_immediate(Events::EndListening);
                 result?;
             }
             _ => continue,
@@ -169,6 +171,7 @@ async fn capture_audio_for(
     let mut now = Instant::now();
     let until = now + capture_duration;
     let mut sequence = 0;
+    let mut failed_sends = 0;
     while now <= until {
         let mut filled = 0;
         while filled < audio.len() {
@@ -183,12 +186,17 @@ async fn capture_audio_for(
             // https://docs.espressif.com/projects/rust/esp-hal/1.2.0/esp32s3/esp_hal/dma/struct.DmaRxStreamBufView.html
             filled += capture.pop(&mut audio[filled..]);
         }
-        let buf = tx.send().await;
-        *buf = AudioChunk { sequence, pcm: audio };
-        tx.send_done();
-        now = Instant::now();
+        // using the async version waits for queue to open a slot which fills up the dma queue and
+        // then we run into an error
+        if let Some(buf) = tx.try_send() {
+            *buf = AudioChunk { sequence, pcm: audio };
+            tx.send_done();
+        } else {
+            failed_sends += 1;
+        }
         sequence += 1;
+        now = Instant::now();
     }
-    capture.wait_for_done_async().await.map_err(|e| anyhow!("{e:?}"))?;
+    tracing::info!(failed_sends, capture_duration = capture_duration.as_millis(), "audio captured");
     Ok(())
 }

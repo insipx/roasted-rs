@@ -14,13 +14,18 @@ use embassy_net::{
     udp::{PacketMetadata, UdpSocket},
 };
 use embassy_sync::channel::DynamicSender;
+use embedded_io_async::Write;
 use esp_hal::rng::Trng;
 use futures_util::{TryStreamExt, sink::SinkExt};
+use postcard::{
+    ser_flavors::{Cobs, Slice},
+    serialize_with_flavor,
+};
 use roasted_data_streams::{
     udp::{AudioPacketHeader, AudioPacketRef, UdpDtlsSocket, embedded_net::EmbassyPeerSocket},
     zippy::ActionStream,
 };
-use roasted_types::zippy::ZippyAction;
+use roasted_types::zippy::{ZippyAction, ZippyResponse};
 use url::Url;
 
 use crate::{
@@ -99,7 +104,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
         {
             Either3::First(audio) => {
                 udp_session
-                    .send(AudioPacketRef {
+                    .feed(AudioPacketRef {
                         header: AudioPacketHeader { sequence: audio.sequence, stream_id: 0 },
                         pcm: audio.pcm.as_slice(),
                     })
@@ -107,6 +112,9 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 audio_ingest.receive_done();
             }
             Either3::Second(command) => match command {
+                Events::EndListening => {
+                    send(&mut tcp_pair.write, ZippyResponse::EndListening).await?;
+                }
                 Events::SetDaemonUrl => {
                     embassy_time::with_timeout(
                         embassy_time::Duration::from_millis(1_000),
@@ -143,6 +151,16 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
             }
         }
     }
+}
+
+async fn send(mut socket: impl Write, response: ZippyResponse) -> Result<()> {
+    let mut reply_buffer = [0u8; 1024];
+    let res = serialize_with_flavor::<_, Cobs<Slice>, &mut [u8]>(
+        &response,
+        Cobs::try_new(Slice::new(&mut reply_buffer))?,
+    )?;
+    socket.write_all(res).await.expect("infallible");
+    Ok(())
 }
 
 async fn setup_channels<'a>(

@@ -14,3 +14,7 @@ build:
 
 check:
     nix develop .#xtensa -c cargo check -p roasted-zippy --profile firmware --target xtensa-esp32s3-none-elf
+
+# Report static RAM usage for the Zippy firmware ELF.
+zippy-memory elf="":
+    ./dev/zippy-memory.sh {{quote(elf)}}

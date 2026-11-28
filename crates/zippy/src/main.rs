@@ -91,7 +91,19 @@ async fn main(spawner: Spawner) -> () {
     {
         panic!("Zippy failed: {e:?}");
     }
-    core::future::pending::<()>().await;
+
+    let mut subscriber =
+        crate::eventbus::subscriber().expect("must be enough subscribers allocated");
+    loop {
+        let _ = match subscriber.next_message_pure().await {
+            eventbus::Events::Die => {
+                tracing::info!("shutting down");
+                tracing::info!("bye!");
+                break;
+            }
+            _ => continue,
+        };
+    }
 }
 
 #[bon::builder]
@@ -154,8 +166,8 @@ async fn run(
     );
     spawner.spawn(net::bg_runner(runner)?);
 
-    static INGEST_BUF: StaticCell<[AudioChunk; 10]> = StaticCell::new();
-    let buf = INGEST_BUF.init([AudioChunk::new(0); 10]);
+    static INGEST_BUF: StaticCell<[AudioChunk; 30]> = StaticCell::new();
+    let buf = INGEST_BUF.init([AudioChunk::new(0); 30]);
     let ingest = INGEST.init(zerocopy_channel::Channel::new(buf));
     let (tx, rx) = ingest.split();
     // setup audio and network pairs

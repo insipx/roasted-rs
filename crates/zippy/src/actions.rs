@@ -75,9 +75,8 @@ impl CommandExecutor {
                 self.publisher.publish_immediate(Events::SetDaemonUrl);
                 tracing::info!("daemon url set");
             }
-            ZippyAction::Listen => {
-                self.publisher.publish_immediate(Events::BeginListening);
-            }
+            ZippyAction::Listen => self.publisher.publish_immediate(Events::BeginListening),
+            ZippyAction::Die => self.publisher.publish_immediate(Events::Die),
         }
         self.end().await?;
         Ok(())

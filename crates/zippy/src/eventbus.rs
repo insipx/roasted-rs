@@ -15,12 +15,14 @@ pub enum Events {
     SetDaemonUrl,
     Start,
     BeginListening,
+    EndListening,
+    Die,
 }
 
-static EVENTS: PubSubChannel<CriticalSectionRawMutex, Events, 10, 10, 1> = PubSubChannel::new();
+static EVENTS: PubSubChannel<CriticalSectionRawMutex, Events, 10, 10, 2> = PubSubChannel::new();
 
-pub type EventPublisher = Publisher<'static, CriticalSectionRawMutex, Events, 10, 10, 1>;
-pub type EventSubscriberRef<'a> = Subscriber<'a, CriticalSectionRawMutex, Events, 10, 10, 1>;
+pub type EventPublisher = Publisher<'static, CriticalSectionRawMutex, Events, 10, 10, 2>;
+pub type EventSubscriberRef<'a> = Subscriber<'a, CriticalSectionRawMutex, Events, 10, 10, 2>;
 pub type EventSubscriber = EventSubscriberRef<'static>;
 
 pub fn publisher() -> Result<EventPublisher> {

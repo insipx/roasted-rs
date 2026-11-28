@@ -20,6 +20,8 @@ pub enum ZippyAction {
     SetDaemonUrl(url::Url),
     /// Listen for audio
     Listen,
+    /// tell zippy to stop
+    Die,
 }
 
 impl core::fmt::Display for ZippyAction {
@@ -30,6 +32,7 @@ impl core::fmt::Display for ZippyAction {
             ZippyAction::ListPorts => write!(f, "ListPorts"),
             ZippyAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
             ZippyAction::Listen => write!(f, "Listen"),
+            ZippyAction::Die => write!(f, "Die"),
         }
     }
 }
@@ -53,4 +56,6 @@ pub enum ZippyResponse {
     ErrorMessage(String),
     /// Bounded UTF-8 Message
     Message(String),
+    /// Zippy has Stopped listening to audio
+    EndListening,
 }

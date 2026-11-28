@@ -31,6 +31,8 @@ enum Command {
     SetDaemonUrl,
     /// Listen for audio
     Listen,
+    /// tell zippy to stop
+    Die,
 }
 
 impl FromStr for Command {
@@ -43,6 +45,7 @@ impl FromStr for Command {
             "set_daemon_url" | "set-daemon-url" | "setdaemonurl" => Ok(Self::SetDaemonUrl),
             "list_ports" | "list-ports" | "listports" | "ports" => Ok(Self::ListPorts),
             "listen" => Ok(Self::Listen),
+            "die" => Ok(Self::Die),
             _ => bail!("unknown command: `{}` for `ZippyAction`", s),
         }
     }
@@ -115,6 +118,7 @@ pub fn parse_args() -> Result<Args> {
                     Command::ListPorts => Some(ZippyAction::ListPorts),
                     Command::SetDaemonUrl => Some(parse_durl(&mut parser)?),
                     Command::Listen => Some(ZippyAction::Listen),
+                    Command::Die => Some(ZippyAction::Die),
                 };
                 break;
             }

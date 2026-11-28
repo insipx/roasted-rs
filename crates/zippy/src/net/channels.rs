@@ -47,19 +47,19 @@ impl<'a> TcpChannels<'a> {
 }
 
 pub(super) struct UdpChannels {
-    pub(super) rx_meta: [PacketMetadata; 4],
-    pub(super) tx_meta: [PacketMetadata; 4],
-    pub(super) rx: [u8; 4096],
-    pub(super) tx: [u8; 4096],
+    pub(super) rx_meta: [PacketMetadata; 10],
+    pub(super) tx_meta: [PacketMetadata; 10],
+    pub(super) rx: [u8; 10240],
+    pub(super) tx: [u8; 10240],
 }
 
 impl UdpChannels {
     pub(super) fn new() -> Self {
         Self {
-            rx_meta: [PacketMetadata::EMPTY; 4],
-            tx_meta: [PacketMetadata::EMPTY; 4],
-            rx: [0u8; 4096],
-            tx: [0u8; 4096],
+            rx_meta: [PacketMetadata::EMPTY; 10],
+            tx_meta: [PacketMetadata::EMPTY; 10],
+            rx: [0u8; 10240],
+            tx: [0u8; 10240],
         }
     }
 }
