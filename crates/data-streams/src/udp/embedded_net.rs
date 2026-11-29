@@ -50,4 +50,8 @@ impl UdpSocket for EmbassyPeerSocket<'_> {
         });
         Poll::Ready(result.map(|()| buf.len()))
     }
+
+    fn poll_flush(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
+        core::pin::pin!(self.socket.flush()).poll(cx).map(Ok)
+    }
 }

@@ -109,6 +109,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                                 _ => return res?,
                             }
                         }
+                        tracing::info!(len = audio_buffer.len(), "received audio");
                         // TODO: can make this more memory efficient
                         // fill any dropped packets with silence
                         let mut pcm = vec![0; usize::from(last_sequence_id) * AUDIO_CHUNK_BYTES];
@@ -121,8 +122,10 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                         tracing::info!(len = pcm.len(), "assembled audio");
                         let time = jiff::Timestamp::now();
                         let name = format!("audiotest-{}.pcm", time.as_second());
-                        let mut audio_file = File::options().append(true).create(true).open(name).await?;
+                        let mut audio_file = File::options().append(true).create(true).open(&name).await?;
                         audio_file.write_all(&pcm).await?;
+                        audio_buffer.clear();
+                        tracing::info!("audio written to {name}");
 
                     },
                     ZippyResponse::Die => {

@@ -32,6 +32,9 @@ pub enum DtlsSendError {
 
     #[error("Mbed TLS accepted {written} of {expected} bytes in a DTLS record")]
     ShortWrite { written: usize, expected: usize },
+
+    #[error("Mbed TLS encountered error while flushing inner udp socket")]
+    FlushIo(#[from] core::io::Error),
 }
 
 #[derive(Debug, thiserror::Error)]

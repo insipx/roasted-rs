@@ -9,8 +9,8 @@ use esp_alloc::EspHeap;
 use super::*;
 use crate::PSRAM_HEAP;
 
-const UDP_BYTES: usize = 100 * 1024;
-const UDP_DATAGRAMS: usize = 100;
+const UDP_BYTES: usize = 10 * 1024;
+const UDP_DATAGRAMS: usize = 10;
 
 #[derive(bon::Builder)]
 pub(super) struct Channels {

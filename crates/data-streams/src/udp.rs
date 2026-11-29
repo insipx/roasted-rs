@@ -52,6 +52,8 @@ pub trait UdpSocket {
     ) -> Poll<Result<usize, core::io::Error>>;
 
     fn poll_send(&self, cx: &mut Context<'_>, buf: &[u8]) -> Poll<Result<usize, core::io::Error>>;
+
+    fn poll_flush(&mut self, cx: &mut Context) -> Poll<Result<(), core::io::Error>>;
 }
 
 pub trait DtlsRng {

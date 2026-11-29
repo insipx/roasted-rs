@@ -35,4 +35,9 @@ impl UdpSocketT for UdpSocketPeer {
     fn poll_send(&self, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
         self.socket.poll_send_to(cx, buf, self.peer)
     }
+
+    fn poll_flush(&mut self, _cx: &mut Context) -> Poll<Result<(), core::io::Error>> {
+        // already handed to kernel
+        Poll::Ready(Ok(()))
+    }
 }

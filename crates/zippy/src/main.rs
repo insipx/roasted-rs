@@ -171,7 +171,7 @@ async fn run(
     spawner.spawn(actions::run(cmds)?);
 
     // init wifi
-    let wifi_config = ControllerConfig::default().with_tx_queue_size(24).with_rx_queue_size(24);
+    let wifi_config = ControllerConfig::default().with_tx_queue_size(12).with_rx_queue_size(12);
     let mut controller = esp_radio::wifi::WifiController::new(wifi, wifi_config)?;
     controller.set_max_tx_power(60)?;
     spawner.spawn(net::wifi(controller, read_db.clone())?);
@@ -192,8 +192,8 @@ async fn run(
 
     // init audio ingest task
     static INGEST_BUF: StaticCell<Vec<AudioChunk, &'static EspHeap>> = StaticCell::new();
-    let mut buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(100, &PSRAM_HEAP);
-    buf.resize(100, AudioChunk::new(0));
+    let mut buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(10, &PSRAM_HEAP);
+    buf.resize(10, AudioChunk::new(0));
     let buf = INGEST_BUF.init(buf);
     let ingest = INGEST.init(zerocopy_channel::Channel::new(buf));
     let (tx, rx) = ingest.split();
