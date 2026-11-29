@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+#![feature(allocator_api)]
 
 mod actions;
 mod audio;
@@ -11,6 +12,8 @@ mod net;
 mod psa;
 mod serial;
 
+use alloc::vec::Vec;
+
 use anyhow::Result;
 use crypto_common::rand_core::Rng;
 use embassy_executor::Spawner;
@@ -18,6 +21,8 @@ use embassy_net::Config;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, zerocopy_channel,
 };
+use embassy_time::Timer;
+use esp_alloc::EspHeap;
 use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
@@ -25,9 +30,11 @@ use esp_hal::{
         DMA_CH0, FROM_CPU_INTR0, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, HMAC, I2C0, I2S0,
         TIMG0, WIFI,
     },
+    psram::{Psram, PsramConfig},
     rng::{Trng, TrngSource},
     timer::timg::TimerGroup,
 };
+use esp_radio::wifi::ControllerConfig;
 use esp_storage::FlashStorage;
 use static_cell::StaticCell;
 
@@ -47,6 +54,8 @@ esp_bootloader_esp_idf::esp_app_desc!();
 // DHCP, DNS, the TCP control channel, and the UDP audio channel each need a slot.
 static NET_RESOURCES: StaticCell<embassy_net::StackResources<4>> = StaticCell::new();
 
+static PSRAM_HEAP: EspHeap = EspHeap::empty();
+
 #[esp_rtos::main]
 async fn main(spawner: Spawner) -> () {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
@@ -56,6 +65,18 @@ async fn main(spawner: Spawner) -> () {
         size: 64 * 1024
     );
     esp_alloc::heap_allocator!(size: 36 * 1024);
+    // PSRAM for audio network channels
+    let psram = Psram::new(peripherals.PSRAM, PsramConfig::default());
+    let (start, size) = psram.raw_parts();
+    assert!(size > 0, "PSRAM init failed");
+    unsafe {
+        PSRAM_HEAP.add_region(esp_alloc::HeapRegion::new(
+            start,
+            size,
+            esp_alloc::MemoryCapability::External.into(),
+        ));
+    }
+
     esp_println::logger::init_logger(log::LevelFilter::Debug);
     tracing::info!(firmware_version = env!("CARGO_PKG_VERSION"), "starting Zippy");
 
@@ -97,8 +118,9 @@ async fn main(spawner: Spawner) -> () {
     loop {
         let _ = match subscriber.next_message_pure().await {
             eventbus::Events::Die => {
-                tracing::info!("shutting down");
-                tracing::info!("bye!");
+                tracing::info!("shutting down in 1 second..");
+                Timer::after_millis(1_000).await;
+                tracing::info!("bye! Have a good one.");
                 break;
             }
             _ => continue,
@@ -149,7 +171,9 @@ async fn run(
     spawner.spawn(actions::run(cmds)?);
 
     // init wifi
-    let controller = esp_radio::wifi::WifiController::new(wifi, Default::default())?;
+    let wifi_config = ControllerConfig::default().with_tx_queue_size(24).with_rx_queue_size(24);
+    let mut controller = esp_radio::wifi::WifiController::new(wifi, wifi_config)?;
+    controller.set_max_tx_power(60)?;
     spawner.spawn(net::wifi(controller, read_db.clone())?);
     let driver = esp_radio::wifi::Interface::station();
     let mut dhcp = embassy_net::DhcpConfig::default();
@@ -166,8 +190,11 @@ async fn run(
     );
     spawner.spawn(net::bg_runner(runner)?);
 
-    static INGEST_BUF: StaticCell<[AudioChunk; 30]> = StaticCell::new();
-    let buf = INGEST_BUF.init([AudioChunk::new(0); 30]);
+    // init audio ingest task
+    static INGEST_BUF: StaticCell<Vec<AudioChunk, &'static EspHeap>> = StaticCell::new();
+    let mut buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(100, &PSRAM_HEAP);
+    buf.resize(100, AudioChunk::new(0));
+    let buf = INGEST_BUF.init(buf);
     let ingest = INGEST.init(zerocopy_channel::Channel::new(buf));
     let (tx, rx) = ingest.split();
     // setup audio and network pairs

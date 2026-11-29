@@ -1,5 +1,5 @@
 //! Types for UDP Streams
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{borrow::Cow, boxed::Box, vec::Vec};
 use core::{
     cell::RefCell,
     ffi::{CStr, c_int, c_void},
@@ -240,10 +240,8 @@ impl<'net> UdpDtlsSocket<'net> {
             delay.poll_wake(cx);
         }
     }
-}
 
-impl Drop for UdpDtlsSocket<'_> {
-    fn drop(&mut self) {
+    pub fn close(&mut self) {
         unsafe {
             mbedtls_ssl_free(self.ssl_context.as_mut());
             mbedtls_ssl_config_free(self.ssl_config.as_mut());
@@ -251,6 +249,12 @@ impl Drop for UdpDtlsSocket<'_> {
                 mbedtls_x509_crt_free(root_ca.as_mut());
             }
         }
+    }
+}
+
+impl Drop for UdpDtlsSocket<'_> {
+    fn drop(&mut self) {
+        self.close()
     }
 }
 
@@ -273,7 +277,7 @@ pub struct AudioPacketHeader {
 
 pub struct AudioPacketRef<'a> {
     pub header: AudioPacketHeader,
-    pub pcm: &'a [u8],
+    pub pcm: Cow<'a, [u8]>,
 }
 
 pub type AudioPacket = AudioPacketRef<'static>;

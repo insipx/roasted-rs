@@ -28,12 +28,13 @@ serde_repr = "0.1"
 static_cell = "2.1"
 tabled = "0.22"
 thiserror = { version = "2", default-features = false }
-tokio = { version = "1.53.1", features = ["macros", "rt", "fs"] }
+tokio = { version = "1.53.1", features = ["macros", "rt", "fs", "signal"] }
 tokio-serial = "5.5"
 tokio-tungstenite = { version = "0.30", features = [
   "rustls-tls-native-roots",
   "url",
 ] }
+tokio-util = "0.7"
 tracing = "0.1"
 tracing-loki = { version = "0.2", default-features = false, features = [
   "rustls",

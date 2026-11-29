@@ -1,9 +1,16 @@
+use alloc::vec::Vec;
+
 use embassy_net::{
     IpAddress, Stack,
     tcp::{TcpSocket, TcpWriter},
 };
+use esp_alloc::EspHeap;
 
 use super::*;
+use crate::PSRAM_HEAP;
+
+const UDP_BYTES: usize = 100 * 1024;
+const UDP_DATAGRAMS: usize = 100;
 
 #[derive(bon::Builder)]
 pub(super) struct Channels {
@@ -47,19 +54,23 @@ impl<'a> TcpChannels<'a> {
 }
 
 pub(super) struct UdpChannels {
-    pub(super) rx_meta: [PacketMetadata; 10],
-    pub(super) tx_meta: [PacketMetadata; 10],
-    pub(super) rx: [u8; 10240],
-    pub(super) tx: [u8; 10240],
+    pub(super) rx_meta: [PacketMetadata; UDP_DATAGRAMS],
+    pub(super) tx_meta: [PacketMetadata; UDP_DATAGRAMS],
+    pub(super) rx: Vec<u8, &'static EspHeap>,
+    pub(super) tx: Vec<u8, &'static EspHeap>,
 }
 
 impl UdpChannels {
     pub(super) fn new() -> Self {
+        let mut rx = Vec::with_capacity_in(UDP_BYTES, &PSRAM_HEAP);
+        rx.resize(UDP_BYTES, 0);
+        let mut tx = Vec::with_capacity_in(UDP_BYTES, &PSRAM_HEAP);
+        tx.resize(UDP_BYTES, 0);
         Self {
-            rx_meta: [PacketMetadata::EMPTY; 10],
-            tx_meta: [PacketMetadata::EMPTY; 10],
-            rx: [0u8; 10240],
-            tx: [0u8; 10240],
+            rx_meta: [PacketMetadata::EMPTY; UDP_DATAGRAMS],
+            tx_meta: [PacketMetadata::EMPTY; UDP_DATAGRAMS],
+            rx,
+            tx,
         }
     }
 }

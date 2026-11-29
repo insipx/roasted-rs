@@ -40,6 +40,10 @@ impl AudioListener {
         tracing::info!(%peer, "listening for DTLS audio");
         Ok(Self { inner })
     }
+
+    pub fn close(&mut self) {
+        self.inner.close()
+    }
 }
 
 impl Stream for AudioListener {

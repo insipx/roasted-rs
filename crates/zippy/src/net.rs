@@ -1,7 +1,7 @@
 //! Background runner task for embassy radio wifi interface.
 //! Also handles TCP and UDP socket connections for Zippy
 
-use alloc::{boxed::Box, ffi::CString, format, string::String};
+use alloc::{borrow::Cow, boxed::Box, ffi::CString, format, string::String};
 use core::{ffi::CStr, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -106,14 +106,19 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 udp_session
                     .feed(AudioPacketRef {
                         header: AudioPacketHeader { sequence: audio.sequence, stream_id: 0 },
-                        pcm: audio.pcm.as_slice(),
+                        pcm: Cow::Borrowed(audio.pcm.as_slice()),
                     })
                     .await?;
                 audio_ingest.receive_done();
             }
             Either3::Second(command) => match command {
-                Events::EndListening => {
-                    send(&mut tcp_pair.write, ZippyResponse::EndListening).await?;
+                Events::EndListening { stream_id, last_sequence_id } => {
+                    udp_session.flush().await?;
+                    send(
+                        &mut tcp_pair.write,
+                        ZippyResponse::EndListening { stream_id, last_sequence_id },
+                    )
+                    .await?;
                 }
                 Events::SetDaemonUrl => {
                     embassy_time::with_timeout(
@@ -140,6 +145,9 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     channels.new_addr(ip, Some(port), None, host);
                     (tcp, udp_session) = setup_channels(&mut channels).await?;
                     tcp_pair = TcpChannels::new(&mut tcp);
+                }
+                Events::Die => {
+                    send(&mut tcp_pair.write, ZippyResponse::Die).await?;
                 }
                 _ => continue,
             },

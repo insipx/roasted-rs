@@ -25,7 +25,7 @@ impl<'pcm> Sink<AudioPacketRef<'pcm>> for UdpDtlsSocket<'_> {
         let mut record = Vec::with_capacity(3 + item.pcm.len());
         record.extend_from_slice(&item.header.sequence.to_be_bytes());
         record.push(item.header.stream_id);
-        record.extend_from_slice(item.pcm);
+        record.extend_from_slice(&item.pcm);
         this.pending_send = Some(record);
         Ok(())
     }

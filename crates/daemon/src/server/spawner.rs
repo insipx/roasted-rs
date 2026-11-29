@@ -4,8 +4,14 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use color_eyre::{Result, eyre::Context};
+use futures::future::join_all;
 use socket2::{SockRef, TcpKeepalive};
-use tokio::net::{TcpSocket, UdpSocket};
+use tokio::{
+    net::{TcpSocket, UdpSocket},
+    signal,
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::{
@@ -38,19 +44,33 @@ pub async fn server(
     // TODO: maybe need to do something in case of audio listeners (probably dtls) or listener
     // accept error
     // multiple zippies wont work b/c of race conditions sharing UDP but we don't care about that
-    loop {
-        let (socket, addr) = listener.accept().await?;
-        tracing::info!(%addr, ?socket, "accepted connection");
-        let gm = gaggimate.clone();
-        let db = db.clone();
-        let udp = udp.clone();
-        let audio = AudioListener::connect(udp, &dtls.cert, &dtls.key).await?;
 
-        let driver = RoastedDriver::new(gm, socket, db, audio);
-        tokio::task::spawn_local(async move {
-            if let Err(error) = driver.run().await {
-                tracing::error!(%addr, ?error, "driver failed");
+    let token = CancellationToken::new();
+    let mut handles = Vec::new();
+    'server: loop {
+        tokio::select! {
+            conn = listener.accept() => {
+                let (socket, addr) = conn?;
+                tracing::info!(%addr, ?socket, "accepted connection");
+                let gm = gaggimate.clone();
+                let db = db.clone();
+                let udp = udp.clone();
+                let audio = AudioListener::connect(udp, &dtls.cert, &dtls.key).await?;
+
+                let driver = RoastedDriver::new(gm, socket, db, audio, token.clone());
+                let handle = tokio::task::spawn_local(async move {
+                    if let Err(error) = driver.run().await {
+                        tracing::error!(%addr, ?error, "driver failed");
+                    }
+                });
+                handles.push(handle);
+            },
+            _ = signal::ctrl_c() => {
+                token.cancel();
+                let _ = timeout(Duration::from_millis(5_000), join_all(handles)).await;
+                break 'server;
             }
-        });
+        }
     }
+    Ok(())
 }

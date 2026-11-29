@@ -146,8 +146,9 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 let (new_rx, buf) = capture.stop();
                 *dma_buf = Some(buf);
                 rx = new_rx;
-                publisher.publish_immediate(Events::EndListening);
-                result?;
+                let last_sequence_id = result?;
+                publisher
+                    .publish_immediate(Events::EndListening { stream_id: 0, last_sequence_id });
             }
             _ => continue,
         }
@@ -156,11 +157,12 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
 }
 
 /// Capture 'Duration' of audio
+/// returns the last sequence id
 async fn capture_audio_for(
     capture_duration: Duration,
     tx: &mut IngestSender<'_>,
     capture: &mut I2sRxDmaTransfer<'_, Async, DmaRxStreamBuf>,
-) -> Result<()> {
+) -> Result<u16> {
     tracing::info!(capture_duration_ms = capture_duration.as_millis(), "listening for audio");
     // | Size                            | Capture time           |
     // |---------------------------------|------------------------|
@@ -198,5 +200,5 @@ async fn capture_audio_for(
         now = Instant::now();
     }
     tracing::info!(failed_sends, capture_duration = capture_duration.as_millis(), "audio captured");
-    Ok(())
+    Ok(sequence)
 }

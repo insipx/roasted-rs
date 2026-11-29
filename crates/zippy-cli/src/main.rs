@@ -51,7 +51,8 @@ async fn drive(args: args::Args) -> Result<()> {
                         ZippyResponse::End => break println!("end"),
                         ZippyResponse::ErrorMessage(message) => eprintln!("{message}"),
                         ZippyResponse::Message(message) => println!("{message}"),
-                        ZippyResponse::EndListening => println!("end listening")
+                        ZippyResponse::EndListening { .. } => println!("end listening"),
+                        ZippyResponse::Die => println!("die")
                     }
                 }
             }

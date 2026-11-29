@@ -15,7 +15,7 @@ pub enum Events {
     SetDaemonUrl,
     Start,
     BeginListening,
-    EndListening,
+    EndListening { stream_id: u8, last_sequence_id: u16 },
     Die,
 }
 

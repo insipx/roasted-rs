@@ -57,5 +57,12 @@ pub enum ZippyResponse {
     /// Bounded UTF-8 Message
     Message(String),
     /// Zippy has Stopped listening to audio
-    EndListening,
+    EndListening {
+        /// Id of the stream which ended
+        stream_id: u8,
+        /// last sequence_id of the stream
+        last_sequence_id: u16,
+    },
+    /// Zippy is shutting down (stop udp/tcp streams)
+    Die,
 }

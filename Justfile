@@ -17,4 +17,4 @@ check:
 
 # Report static RAM usage for the Zippy firmware ELF.
 zippy-memory elf="":
-    ./dev/zippy-memory.sh {{quote(elf)}}
+    ./dev/zippy-memory.sh {{ quote(elf) }}
