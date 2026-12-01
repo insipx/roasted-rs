@@ -10,6 +10,7 @@ lib.fileset.toSource {
     (nativeToolchain.fileset.commonCargoSources (root + /crates/types))
     (nativeToolchain.fileset.commonCargoSources (root + /crates/db))
     (nativeToolchain.fileset.commonCargoSources (root + /crates/db-schema))
+    (root + /crates/db-schema/migrations)
     (nativeToolchain.fileset.commonCargoSources (root + /crates/data-streams))
     (lib.fileset.fileFilter (file: file.hasExt "snap" || file.hasExt "json") (root + /crates/types))
   ];

@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Result, WrapErr};
+use roasted_db::Db;
 use tracing::Level;
 use tracing_subscriber::{filter::Targets, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{args::Args, server::dtls::DtlsKeys};
 
 mod args;
+mod features;
 mod listeners;
 mod psa;
 mod server;
@@ -33,15 +35,13 @@ async fn main() -> Result<()> {
             .with(fmt::layer().compact().with_file(false))
             .init();
     }
-    let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    let db_path = PathBuf::from(std::env::var("DATABASE_URL").expect("DATABASE_URL must be set"));
+    Db::migrate(&db_path)
+        .wrap_err_with(|| format!("failed to migrate SQLite database at {}", db_path.display()))?;
     let keys = DtlsKeys::new()?;
     psa::init()?;
     let handle = tokio::task::spawn_local(server::spawner::server(
-        tcp_port,
-        udp_port,
-        gaggimate,
-        PathBuf::from(db_url),
-        keys,
+        tcp_port, udp_port, gaggimate, db_path, keys,
     ));
 
     tokio::try_join!(handle)?.0?;

@@ -72,7 +72,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 let Some(frames) = frames? else {
                     break;
                 };
-                db.record_frames(&frames)?;
+                let uuid = db.record_frames(&frames)?;
                 // derive features
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
