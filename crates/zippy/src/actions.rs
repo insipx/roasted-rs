@@ -76,6 +76,9 @@ impl CommandExecutor {
                 tracing::info!("daemon url set");
             }
             ZippyAction::Listen => self.publisher.publish_immediate(Events::BeginListening),
+            ZippyAction::Playback { frames } => {
+                self.publisher.publish_immediate(Events::BeginOutput { frames })
+            }
             ZippyAction::Die => self.publisher.publish_immediate(Events::Die),
         }
         self.end().await?;

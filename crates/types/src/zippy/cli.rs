@@ -20,8 +20,17 @@ pub enum ZippyAction {
     SetDaemonUrl(url::Url),
     /// Listen for audio
     Listen,
+    /// Playback audio.
+    Playback {
+        /// specifies total number of audio frames in playback payload
+        frames: usize,
+    },
     /// tell zippy to stop
     Die,
+    /// Turn the volume up by 5
+    VolumeUp,
+    /// Turn the volume down by 5
+    VolumeDown,
 }
 
 impl core::fmt::Display for ZippyAction {
@@ -32,7 +41,10 @@ impl core::fmt::Display for ZippyAction {
             ZippyAction::ListPorts => write!(f, "ListPorts"),
             ZippyAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
             ZippyAction::Listen => write!(f, "Listen"),
+            ZippyAction::Playback { .. } => write!(f, "Playback"),
             ZippyAction::Die => write!(f, "Die"),
+            ZippyAction::VolumeUp => write!(f, "VolumeUp"),
+            ZippyAction::VolumeDown => write!(f, "VolumeDown"),
         }
     }
 }

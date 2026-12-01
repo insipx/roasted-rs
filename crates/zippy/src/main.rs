@@ -27,8 +27,8 @@ use esp_backtrace as _;
 use esp_hal::{
     clock::CpuClock,
     peripherals::{
-        DMA_CH0, FROM_CPU_INTR0, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, HMAC, I2C0, I2S0,
-        TIMG0, WIFI,
+        DMA_CH0, FROM_CPU_INTR0, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, HMAC,
+        I2C0, I2S0, TIMG0, WIFI,
     },
     psram::{Psram, PsramConfig},
     rng::{Trng, TrngSource},
@@ -41,7 +41,7 @@ use static_cell::StaticCell;
 use crate::{
     audio::{AudioChunk, MicrophoneGpio},
     db::{Database, EncryptionKey},
-    eventbus::INGEST,
+    eventbus::{INGEST, OUTPUT},
 };
 
 extern crate alloc;
@@ -106,6 +106,7 @@ async fn main(spawner: Spawner) -> () {
         .gpio13(peripherals.GPIO13)
         .gpio14(peripherals.GPIO14)
         .gpio15(peripherals.GPIO15)
+        .gpio16(peripherals.GPIO16)
         .dma(peripherals.DMA_CH0)
         .call()
         .await
@@ -145,6 +146,7 @@ async fn run(
     gpio13: GPIO13<'static>,
     gpio14: GPIO14<'static>,
     gpio15: GPIO15<'static>,
+    gpio16: GPIO16<'static>,
     dma: DMA_CH0<'static>,
 ) -> Result<()> {
     let timg0 = TimerGroup::new(timer);
@@ -192,13 +194,21 @@ async fn run(
 
     // init audio ingest task
     static INGEST_BUF: StaticCell<Vec<AudioChunk, &'static EspHeap>> = StaticCell::new();
-    let mut buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(10, &PSRAM_HEAP);
-    buf.resize(10, AudioChunk::new(0));
-    let buf = INGEST_BUF.init(buf);
-    let ingest = INGEST.init(zerocopy_channel::Channel::new(buf));
-    let (tx, rx) = ingest.split();
+    let mut ingest_buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(10, &PSRAM_HEAP);
+    ingest_buf.resize(10, AudioChunk::new(0));
+    let ingest_buf = INGEST_BUF.init(ingest_buf);
+    let ingest = INGEST.init(zerocopy_channel::Channel::new(ingest_buf));
+    let (ingest_tx, ingest_rx) = ingest.split();
+
+    static OUTPUT_BUF: StaticCell<Vec<AudioChunk, &'static EspHeap>> = StaticCell::new();
+    let mut output_buf: Vec<AudioChunk, &'static EspHeap> = Vec::with_capacity_in(10, &PSRAM_HEAP);
+    output_buf.resize(10, AudioChunk::new(0));
+    let output_buf = OUTPUT_BUF.init(output_buf);
+    let output = OUTPUT.init(zerocopy_channel::Channel::new(output_buf));
+    let (output_tx, output_rx) = output.split();
+
     // setup audio and network pairs
-    spawner.spawn(net::net(stack, read_db, rx, COMMANDS.dyn_sender())?);
+    spawner.spawn(net::net(stack, read_db, ingest_rx, output_tx, COMMANDS.dyn_sender())?);
     let mic_gpio = MicrophoneGpio::builder()
         .gpio10(gpio10)
         .gpio11(gpio11)
@@ -206,7 +216,8 @@ async fn run(
         .gpio13(gpio13)
         .gpio14(gpio14)
         .gpio15(gpio15)
+        .gpio16(gpio16)
         .build();
-    spawner.spawn(audio::ingest(i2s, i2c, mic_gpio, dma, tx)?);
+    spawner.spawn(audio::audio(i2s, i2c, mic_gpio, dma, ingest_tx, output_rx)?);
     Ok(())
 }

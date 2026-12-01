@@ -29,6 +29,7 @@ embassy-sync = "0.8"
 embassy-time = "0.5.0"
 embedded-io-async.workspace = true
 es7210 = "0.1"
+es8311 = "0.1"
 esp-alloc = { version = "0.11", features = ["esp32s3", "nightly"] }
 esp-backtrace = { version = "0.20.0", features = [
   "esp32s3",

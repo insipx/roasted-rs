@@ -6,7 +6,7 @@ use core::{ffi::CStr, time::Duration};
 
 use anyhow::{Context, Result, anyhow, bail};
 use backon::{ExponentialBuilder, RetryableWithContext};
-use embassy_futures::select::{Either3, select3};
+use embassy_futures::select::{Either4, select4};
 use embassy_net::{
     IpAddress, IpEndpoint, Stack,
     dns::DnsQueryType,
@@ -29,8 +29,8 @@ use roasted_types::zippy::{ZippyAction, ZippyResponse};
 use url::Url;
 
 use crate::{
-    audio::IngestReceiver,
-    configuration::{DEFAULT_DAEMON_UDP_PORT, DTLS_ROOT_CA},
+    audio::{AudioChunk, IngestReceiver, OutputSender},
+    configuration::{AUDIO_CHUNK_BYTES, DEFAULT_DAEMON_UDP_PORT, DTLS_ROOT_CA},
     db::DbReader,
     eventbus::Events,
 };
@@ -50,6 +50,7 @@ struct Args<'a> {
     db: &'a DbReader<String>,
     tx: DynamicSender<'static, ZippyAction>,
     audio_ingest: &'a mut IngestReceiver<'static>,
+    audio_output: &'a mut OutputSender<'static>,
     attempts: usize,
 }
 
@@ -58,10 +59,18 @@ pub async fn net(
     stack: Stack<'static>,
     db: DbReader<String>,
     mut audio_ingest: IngestReceiver<'static>,
+    mut audio_output: OutputSender<'static>,
     tx: DynamicSender<'static, ZippyAction>,
 ) {
     tracing::info!("starting TCP/UDP channels");
-    let args = Args { stack: &stack, db: &db, audio_ingest: &mut audio_ingest, attempts: 0, tx };
+    let args = Args {
+        stack: &stack,
+        db: &db,
+        audio_ingest: &mut audio_ingest,
+        audio_output: &mut audio_output,
+        attempts: 0,
+        tx,
+    };
 
     let (_, task) = (async |mut args| {
         let result = run(&mut args).await;
@@ -82,7 +91,7 @@ pub async fn net(
 
 async fn run(args: &mut Args<'_>) -> Result<()> {
     let mut subscriber = crate::eventbus::subscriber()?;
-    let Args { stack, db, audio_ingest, tx, .. } = args;
+    let Args { stack, db, audio_ingest, audio_output, tx, .. } = args;
     let udp_channels = UdpChannels::new();
     stack.wait_config_up().await;
     let channels = Channels::builder().stack(stack.clone()).udp_channels(udp_channels);
@@ -95,14 +104,15 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
     let mut tcp_pair = TcpChannels::new(&mut tcp);
 
     loop {
-        match select3(
+        match select4(
             audio_ingest.receive(),
             subscriber.next_message_pure(),
             tcp_pair.actions.try_next(),
+            udp_session.try_next(),
         )
         .await
         {
-            Either3::First(audio) => {
+            Either4::First(audio) => {
                 udp_session
                     .feed(AudioPacketRef {
                         header: AudioPacketHeader { sequence: audio.sequence, stream_id: 0 },
@@ -111,7 +121,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     .await?;
                 audio_ingest.receive_done();
             }
-            Either3::Second(command) => match command {
+            Either4::Second(command) => match command {
                 Events::EndListening { stream_id, last_sequence_id } => {
                     udp_session.flush().await?;
                     send(
@@ -151,11 +161,22 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 }
                 _ => continue,
             },
-            Either3::Third(action) => {
+            Either4::Third(action) => {
                 let Some(action) = action? else {
                     break Ok(());
                 };
                 tx.send(action).await;
+            }
+            Either4::Fourth(packet) => {
+                let Some((header, pcm)) = packet? else {
+                    break Ok(());
+                };
+                let buf = audio_output.send().await;
+                *buf = AudioChunk {
+                    sequence: header.sequence,
+                    pcm: *Box::<[u8; AUDIO_CHUNK_BYTES]>::try_from(pcm).expect("must be same type"),
+                };
+                audio_output.send_done();
             }
         }
     }

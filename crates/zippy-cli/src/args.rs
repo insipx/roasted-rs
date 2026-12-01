@@ -33,6 +33,10 @@ enum Command {
     Listen,
     /// tell zippy to stop
     Die,
+    /// Turn volume up by 5
+    VolumeUp,
+    /// Turn volume down by 5
+    VolumeDown,
 }
 
 impl FromStr for Command {
@@ -46,6 +50,8 @@ impl FromStr for Command {
             "list_ports" | "list-ports" | "listports" | "ports" => Ok(Self::ListPorts),
             "listen" => Ok(Self::Listen),
             "die" => Ok(Self::Die),
+            "volumeup" | "volume_up" | "volume-up" => Ok(Self::VolumeUp),
+            "volumedown" | "volume_down" | "volume-down" => Ok(Self::VolumeDown),
             _ => bail!("unknown command: `{}` for `ZippyAction`", s),
         }
     }
@@ -119,12 +125,14 @@ pub fn parse_args() -> Result<Args> {
                     Command::SetDaemonUrl => Some(parse_durl(&mut parser)?),
                     Command::Listen => Some(ZippyAction::Listen),
                     Command::Die => Some(ZippyAction::Die),
+                    Command::VolumeUp => Some(ZippyAction::VolumeUp),
+                    Command::VolumeDown => Some(ZippyAction::VolumeDown),
                 };
                 break;
             }
             Short('h') | Long("help") => {
                 println!(
-                    "Usage: zippy-cli [-d|--device=FILE [SayHello|InitWifi|SetDaemonUrl|ListPorts]"
+                    "Usage: zippy-cli [-d|--device=FILE [SayHello|InitWifi|SetDaemonUrl|ListPorts|Listen|Die|VolumeUp|VolumeDown]"
                 );
                 std::process::exit(0);
             }

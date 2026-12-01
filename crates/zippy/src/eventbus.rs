@@ -15,8 +15,18 @@ pub enum Events {
     SetDaemonUrl,
     Start,
     BeginListening,
-    EndListening { stream_id: u8, last_sequence_id: u16 },
+    EndListening {
+        stream_id: u8,
+        last_sequence_id: u16,
+    },
+    BeginOutput {
+        frames: usize,
+    },
     Die,
+    /// Turn the volume up by 5
+    VolumeUp,
+    /// Turn the volume up by 5
+    VolumeDown,
 }
 
 static EVENTS: PubSubChannel<CriticalSectionRawMutex, Events, 10, 10, 2> = PubSubChannel::new();
@@ -34,6 +44,8 @@ pub fn subscriber() -> Result<EventSubscriber> {
     EVENTS.subscriber().map_err(|_| anyhow!("max subscribers reached in eventbus"))
 }
 
-/// Audio Ingest ZeroCopy Channel
+/// Audio Ingest/Output ZeroCopy Channel
 pub static INGEST: StaticCell<zerocopy_channel::Channel<'_, NoopRawMutex, AudioChunk>> =
+    StaticCell::new();
+pub static OUTPUT: StaticCell<zerocopy_channel::Channel<'_, NoopRawMutex, AudioChunk>> =
     StaticCell::new();
