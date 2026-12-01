@@ -6,12 +6,9 @@
 
 use std::{borrow::Cow, path::PathBuf, time::Duration};
 
-use color_eyre::eyre::{Context, Error, Result, eyre};
-use futures::{StreamExt, TryStreamExt, stream};
-use roasted_data_streams::{
-    udp::{AudioPacketHeader, AudioPacketRef},
-    zippy::ResponseStream,
-};
+use color_eyre::eyre::{Context, Result};
+use futures::TryStreamExt;
+use roasted_data_streams::{udp::AudioPacketRef, zippy::ResponseStream};
 use roasted_db::Db;
 use roasted_types::zippy::{ZippyAction, ZippyResponse};
 use tokio::{
@@ -21,9 +18,8 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use super::audio::end_listening;
 use crate::listeners::{audio::AudioListener, gaggimate::GaggimateListener};
-
-const AUDIO_CHUNK_BYTES: usize = 960;
 
 pub struct RoastedDriver {
     gaggimate: Url,
@@ -96,48 +92,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 };
                 match response {
                     ZippyResponse::EndListening { stream_id: _, last_sequence_id } => {
-                        // collect any extra frames
-                        if audio_buffer.len() < last_sequence_id.into() {
-                            let res = tokio::time::timeout(Duration::from_millis(500), async {
-                                loop {
-                                    audio_frame(&mut audio, &mut audio_buffer).await?;
-                                }
-                                // for type inference
-                                #[allow(unreachable_code)]
-                                Ok::<_, Error>(())
-                            }).await;
-                            match res {
-                                Err(_) | Ok(Ok(_)) => (),
-                                _ => return res?,
-                            }
-                        }
-                        tracing::info!(len = audio_buffer.len(), "received audio");
-                        // TODO: can make this more memory efficient
-                        // fill any dropped packets with silence
-                        let mut pcm = vec![0; usize::from(last_sequence_id) * AUDIO_CHUNK_BYTES];
-                        for packet in &audio_buffer {
-                            let offset = usize::from(packet.header.sequence) * AUDIO_CHUNK_BYTES;
-                            if let Some(chunk) = pcm.get_mut(offset..offset + AUDIO_CHUNK_BYTES) {
-                                chunk.copy_from_slice(&packet.pcm);
-                            }
-                        }
-                        tracing::info!(len = pcm.len(), "assembled audio");
-                        send_action(&mut tcp_write, &ZippyAction::Playback { frames: pcm.len() / AUDIO_CHUNK_BYTES }).await?;
-                        let sink = audio.sink();
-                        let audio = stream::iter(pcm.as_chunks::<AUDIO_CHUNK_BYTES>().0.iter().enumerate().map(async |(i, pcm)| {
-                            // build in a 10ms buffer to emulate speech and avoid overfilling esp channel buffers
-                            tokio::time::sleep(Duration::from_millis(10)).await;
-                             Ok(AudioPacketRef {
-                                header: AudioPacketHeader {
-                                    sequence: i as u16,
-                                    stream_id: 1
-                                },
-                                pcm: Cow::Borrowed(pcm)
-                            })
-                        })).buffered(1);
-                        audio.forward(sink).await.map_err(|_| eyre!("sending audio brokey"))?;
-                        audio_buffer.clear();
-                        tracing::info!("audio written to zippy");
+                        end_listening(&mut audio, &mut audio_buffer, &mut tcp_write, last_sequence_id).await?;
                     },
                     ZippyResponse::Die => {
                         tracing::info!("Zippy shutting down");
@@ -155,7 +110,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
     Ok(())
 }
 
-async fn audio_frame(
+pub(super) async fn audio_frame(
     audio: &mut AudioListener,
     buf: &mut Vec<AudioPacketRef<'static>>,
 ) -> Result<Option<()>> {
@@ -171,7 +126,10 @@ async fn listen_for_shot_remarks(write: impl AsyncWrite + Unpin) -> Result<()> {
     send_action(write, &ZippyAction::Listen).await
 }
 
-async fn send_action(mut write: impl AsyncWrite + Unpin, action: &ZippyAction) -> Result<()> {
+pub(super) async fn send_action(
+    mut write: impl AsyncWrite + Unpin,
+    action: &ZippyAction,
+) -> Result<()> {
     let mut buffer = [0u8; std::mem::size_of::<ZippyAction>()];
     let cmd = postcard::to_slice_cobs(action, &mut buffer)?;
     write.write_all(cmd).await?;
