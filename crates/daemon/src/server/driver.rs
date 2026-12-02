@@ -80,10 +80,10 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 };
                 let uuid = db.record_frames(&frames)?;
                 let summary = ShotSummary::compute(&frames);
-                tracing::info!("{summary}");
+                tracing::info!("\n----------------- {summary} -----------------\n----------------------------------");
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
-                listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
+                // listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
                 // give judgement
                 // conversation sequence
                 // end

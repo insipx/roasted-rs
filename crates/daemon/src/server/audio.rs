@@ -1,7 +1,7 @@
 use std::{borrow::Cow, time::Duration};
 
 use color_eyre::eyre::{Error, Result, eyre};
-use futures::{StreamExt, stream};
+use futures::{SinkExt, StreamExt, stream};
 use roasted_data_streams::udp::{AudioPacketHeader, AudioPacketRef};
 use roasted_types::{db::UUID, zippy::ZippyAction};
 use tokio::net::tcp::OwnedWriteHalf;
@@ -46,9 +46,9 @@ pub(super) async fn end_listening(
     tracing::info!(len = pcm.len(), "assembled audio");
     send_action(tcp_write, &ZippyAction::Playback { frames: pcm.len() / AUDIO_CHUNK_BYTES })
         .await?;
-    let sink = audio.sink();
+    let mut sink = audio.sink();
     let (chunks, _) = pcm.as_chunks::<AUDIO_CHUNK_BYTES>();
-    let packets = stream::iter(chunks.iter().enumerate().map(async |(i, pcm)| {
+    let mut packets = stream::iter(chunks.iter().enumerate().map(async |(i, pcm)| {
         // build in a 10ms buffer to emulate speech and avoid overfilling esp channel buffers
         tokio::time::sleep(Duration::from_millis(10)).await;
         Ok(AudioPacketRef {
@@ -57,7 +57,7 @@ pub(super) async fn end_listening(
         })
     }))
     .buffered(1);
-    packets.forward(sink).await.map_err(|_| eyre!("sending audio brokey"))?;
+    sink.send_all(&mut packets).await.map_err(|_| eyre!("sending audio brokey"))?;
     audio_buffer.clear();
     tracing::info!("audio written to zippy");
     Ok(())

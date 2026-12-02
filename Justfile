@@ -1,4 +1,6 @@
 
+_default:
+    @just --list
 
 flash:
     nix develop .#xtensa -c cargo build -p roasted-zippy --profile firmware --target xtensa-esp32s3-none-elf --features debug
@@ -18,3 +20,7 @@ check:
 # Report static RAM usage for the Zippy firmware ELF.
 zippy-memory elf="":
     ./dev/zippy-memory.sh {{ quote(elf) }}
+
+# Launch the Gaggimate mock server.
+mock:
+    cargo run -p gm-mock
