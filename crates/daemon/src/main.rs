@@ -19,7 +19,7 @@ const TTS_MODEL: &str = "KittenML/kitten-tts-nano-0.8-int8";
 #[tokio::main(flavor = "local")]
 async fn main() -> Result<()> {
     color_eyre::install()?;
-    let Args { gaggimate, tcp_port, udp_port, loki } = args::parse_args()?;
+    let Args { gaggimate, tcp_port, udp_port, loki, ollama_url: _ollama_url } = args::parse_args()?;
     load_tts().await?;
 
     if let Some(loki_url) = loki {
