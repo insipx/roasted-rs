@@ -13,20 +13,24 @@
 //   }'
 //
 
-use std::time::Duration;
+use std::{borrow::Cow, mem, pin::pin, time::Duration};
 
 use color_eyre::eyre::{Result, WrapErr};
+use futures::{Sink, SinkExt, TryStreamExt};
 use reqwest::Client;
+use roasted_data_streams::udp::{AudioPacket, AudioPacketHeader, AudioPacketRef};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::AUDIO_CHUNK_BYTES;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct SpeechRequest {
-    model: String,
-    input: String,
-    voice: String,
-    lang_code: String,
-    response_format: String,
+struct SpeechRequest<'a> {
+    model: &'a str,
+    input: &'a str,
+    voice: &'a str,
+    lang_code: &'a str,
+    response_format: &'a str,
     stream: bool,
     /// how many chunks to get audio in
     /// For instance, 0.5 is 500ms of audio
@@ -53,5 +57,65 @@ impl QwenTts {
             .wrap_err("connecting to Qwen3-TTS server")?;
 
         Ok(Self { url, client })
+    }
+
+    /// generates speech and forwards it to a sink
+    pub async fn speech<S>(&self, text: &str, mut sink: S) -> Result<()>
+    where
+        S: Sink<AudioPacket> + Unpin + 'static,
+        S::Error: std::error::Error + Send + Sync + 'static,
+    {
+        let speech_url =
+            self.url.join("/v1/audio/speech").wrap_err("building Qwen3-TTS speech URL")?;
+        let response = self
+            .client
+            .post(speech_url)
+            .json(&SpeechRequest {
+                model: MODEL,
+                input: text,
+                voice: "Ryan",
+                lang_code: "English",
+                response_format: "pcm",
+                stream: true,
+                streaming_interval: 0.5,
+            })
+            .send()
+            .await?
+            .error_for_status()?;
+
+        let mut body = pin!(response.bytes_stream());
+        let mut pcm = Vec::with_capacity(AUDIO_CHUNK_BYTES);
+        let mut sequence = 0u16;
+        while let Some(bytes) = body.try_next().await? {
+            let mut remaining = bytes.as_ref();
+            while !remaining.is_empty() {
+                let len = (AUDIO_CHUNK_BYTES - pcm.len()).min(remaining.len());
+                pcm.extend_from_slice(&remaining[..len]);
+                remaining = &remaining[len..];
+                if pcm.len() == AUDIO_CHUNK_BYTES {
+                    sink.feed(AudioPacketRef {
+                        header: AudioPacketHeader { sequence, stream_id: 1 },
+                        pcm: Cow::Owned(mem::replace(
+                            &mut pcm,
+                            Vec::with_capacity(AUDIO_CHUNK_BYTES),
+                        )),
+                    })
+                    .await?;
+                    sequence = sequence.wrapping_add(1);
+                }
+            }
+        }
+
+        if !pcm.is_empty() {
+            pcm.resize(AUDIO_CHUNK_BYTES, 0);
+            sink.feed(AudioPacketRef {
+                header: AudioPacketHeader { sequence, stream_id: 1 },
+                pcm: Cow::Owned(pcm),
+            })
+            .await?;
+        }
+
+        sink.flush().await?;
+        Ok(())
     }
 }
