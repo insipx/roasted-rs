@@ -90,18 +90,15 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 let Some(frames) = frames? else {
                     break;
                 };
-                let uuid = db.record_frames(&frames)?;
+                let _uuid = db.record_frames(&frames)?;
                 let summary = ShotSummary::compute(&frames);
                 tracing::info!("\n----------------- {summary} -----------------\n----------------------------------");
-                // initiate LLM facts recital of first shot profiles
-
                 let text = ollama.prompt(WEBAI_TWIL, &summary).await?;
-                tts.speech(&text, &mut audio).await?;
-                // Ask for shot taste
-                // listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
-                // give judgement
+                tracing::info!("{text}");
+                send_action(&mut tcp_write, &ZippyAction::Playback).await?;
+                tts.speech(&text, audio.sink()).await?;
+                tracing::info!("speech fed");
                 // conversation sequence
-                // end
             },
             audio = audio_frame(&mut audio, &mut audio_buffer) => {
                 if audio?.is_none() {

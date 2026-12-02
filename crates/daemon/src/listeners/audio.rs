@@ -9,7 +9,10 @@ use color_eyre::eyre::{Result, WrapErr};
 use futures::{Sink, Stream};
 use getrandom::SysRng;
 use pin_project_lite::pin_project;
-use roasted_data_streams::udp::{AudioPacketHeader, AudioPacketRef, UdpDtlsSocket, UdpSocketPeer};
+use roasted_data_streams::{
+    error::DtlsSendError,
+    udp::{AudioPacketHeader, AudioPacketRef, UdpDtlsSocket, UdpSocketPeer},
+};
 use tokio::net::UdpSocket;
 
 pin_project! {
@@ -45,7 +48,7 @@ impl AudioListener {
         self.inner.close()
     }
 
-    pub fn sink(&mut self) -> impl Sink<AudioPacketRef<'_>> + '_ {
+    pub fn sink(&mut self) -> impl Sink<AudioPacketRef<'_>, Error = DtlsSendError> + '_ {
         &mut self.inner
     }
 }

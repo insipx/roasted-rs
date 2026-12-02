@@ -209,7 +209,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
             Events::BeginOutput => {
                 tracing::info!("starting output");
                 // use a timeout to stop receiving when we haven't received a frame
-                let timeout = Duration::from_millis(1_000);
+                let timeout = Duration::from_millis(5_000);
                 // keep a ~100ms buffer before beginning playback for smoothness
                 let mut ordered_buffer = VecDeque::with_capacity_in(500, &PSRAM_HEAP);
                 let prefill = MIN_BUFFER_MS as usize / 10;

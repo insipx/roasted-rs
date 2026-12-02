@@ -5,6 +5,7 @@
   cacert,
   pkg-config,
   local,
+  cmake,
 }:
 let
   rust = mkToolchainFor stdenv.hostPlatform.rust.rustcTarget;
@@ -18,7 +19,10 @@ let
       buildInputs = [
         cacert
       ];
-      nativeBuildInputs = [ pkg-config ];
+      nativeBuildInputs = [
+        pkg-config
+        cmake
+      ];
       strictDeps = true;
       CARGO_BUILD_TARGET = stdenv.hostPlatform.rust.rustcTarget;
       cargoExtraArgs = "--workspace --exclude roasted-zippy";

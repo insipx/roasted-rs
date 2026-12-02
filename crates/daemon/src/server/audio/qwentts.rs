@@ -13,12 +13,12 @@
 //   }'
 //
 
-use std::{borrow::Cow, mem, pin::pin, time::Duration};
+use std::{borrow::Cow, pin::pin, time::Duration};
 
-use color_eyre::eyre::{Result, WrapErr};
+use color_eyre::eyre::{Result, WrapErr, ensure};
 use futures::{Sink, SinkExt, TryStreamExt};
 use reqwest::Client;
-use roasted_data_streams::udp::{AudioPacket, AudioPacketHeader, AudioPacketRef};
+use roasted_data_streams::udp::{AudioPacketHeader, AudioPacketRef};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -48,21 +48,22 @@ impl QwenTts {
     pub async fn connect(url: Url) -> Result<Self> {
         let client = Client::builder().build().wrap_err("building Qwen3-TTS HTTP client")?;
         let models_url = url.join("/v1/models").wrap_err("building Qwen3-TTS models URL")?;
-        client
+        let response = client
             .get(models_url)
             .timeout(Duration::from_secs(5))
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
             .wrap_err("connecting to Qwen3-TTS server")?;
-
+        let text = response.text().await?;
+        tracing::info!("qwen models {:?}", text);
         Ok(Self { url, client })
     }
 
     /// generates speech and forwards it to a sink
-    pub async fn speech<S>(&self, text: &str, mut sink: S) -> Result<()>
+    pub async fn speech<'a, S>(&self, text: &str, mut sink: S) -> Result<()>
     where
-        S: Sink<AudioPacket> + Unpin + 'static,
+        S: Sink<AudioPacketRef<'a>> + Unpin + 'a,
         S::Error: std::error::Error + Send + Sync + 'static,
     {
         let speech_url =
@@ -84,33 +85,34 @@ impl QwenTts {
             .error_for_status()?;
 
         let mut body = pin!(response.bytes_stream());
-        let mut pcm = Vec::with_capacity(AUDIO_CHUNK_BYTES);
+        // Half a packet of 24 kHz PCM becomes a full packet at 48 kHz.
+        let input_packet_bytes = AUDIO_CHUNK_BYTES / 2;
+        let mut pcm = Vec::with_capacity(input_packet_bytes);
         let mut sequence = 0u16;
         while let Some(bytes) = body.try_next().await? {
             let mut remaining = bytes.as_ref();
             while !remaining.is_empty() {
-                let len = (AUDIO_CHUNK_BYTES - pcm.len()).min(remaining.len());
+                let len = (input_packet_bytes - pcm.len()).min(remaining.len());
                 pcm.extend_from_slice(&remaining[..len]);
                 remaining = &remaining[len..];
-                if pcm.len() == AUDIO_CHUNK_BYTES {
+                if pcm.len() == input_packet_bytes {
                     sink.feed(AudioPacketRef {
                         header: AudioPacketHeader { sequence, stream_id: 1 },
-                        pcm: Cow::Owned(mem::replace(
-                            &mut pcm,
-                            Vec::with_capacity(AUDIO_CHUNK_BYTES),
-                        )),
+                        pcm: Cow::Owned(duplicate_samples(&pcm)),
                     })
                     .await?;
+                    pcm.clear();
                     sequence = sequence.wrapping_add(1);
                 }
             }
         }
 
         if !pcm.is_empty() {
-            pcm.resize(AUDIO_CHUNK_BYTES, 0);
+            ensure!(pcm.len() % 2 == 0, "Qwen3-TTS returned a partial PCM sample");
+            pcm.resize(input_packet_bytes, 0);
             sink.feed(AudioPacketRef {
                 header: AudioPacketHeader { sequence, stream_id: 1 },
-                pcm: Cow::Owned(pcm),
+                pcm: Cow::Owned(duplicate_samples(&pcm)),
             })
             .await?;
         }
@@ -118,4 +120,13 @@ impl QwenTts {
         sink.flush().await?;
         Ok(())
     }
+}
+
+fn duplicate_samples(pcm: &[u8]) -> Vec<u8> {
+    let mut output = Vec::with_capacity(pcm.len() * 2);
+    for sample in pcm.chunks_exact(2) {
+        output.extend_from_slice(sample);
+        output.extend_from_slice(sample);
+    }
+    output
 }

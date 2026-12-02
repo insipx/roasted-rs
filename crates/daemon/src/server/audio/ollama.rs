@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use color_eyre::eyre::{Result, WrapErr};
+use color_eyre::eyre::{Result, WrapErr, ensure};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -18,6 +18,7 @@ struct GenerateRequest<'a> {
     system: &'a str,
     prompt: String,
     stream: bool,
+    think: bool,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +57,7 @@ impl Ollama {
                 system: ESPRESSO_PROMPT,
                 prompt: summary.to_string(),
                 stream: false,
+                think: false,
             })
             .send()
             .await
@@ -65,6 +67,37 @@ impl Ollama {
             .await
             .wrap_err("reading Ollama's shot feedback")?;
 
-        Ok(response.response)
+        final_feedback(&response.response).map(str::to_owned)
+    }
+}
+
+fn final_feedback(response: &str) -> Result<&str> {
+    let feedback = response.rsplit_once("</think>").map_or(response, |(_, answer)| answer).trim();
+    ensure!(
+        !feedback.is_empty() && !feedback.contains("<think>"),
+        "Ollama returned no final shot feedback"
+    );
+    Ok(feedback)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::final_feedback;
+
+    #[test]
+    fn reads_only_text_after_the_thinking_marker() {
+        for response in [
+            "Draft text.</think>\nShot hit its target.",
+            "<think>Draft text.</think>\nShot hit its target.",
+        ] {
+            assert_eq!(final_feedback(response).unwrap(), "Shot hit its target.");
+        }
+    }
+
+    #[test]
+    fn keeps_plain_feedback_and_rejects_incomplete_reasoning() {
+        assert_eq!(final_feedback(" Shot hit its target. ").unwrap(), "Shot hit its target.");
+        assert!(final_feedback("<think>Draft text.").is_err());
+        assert!(final_feedback("Draft text.</think>\n").is_err());
     }
 }
