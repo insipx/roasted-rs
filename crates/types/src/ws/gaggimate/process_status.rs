@@ -10,7 +10,7 @@ use super::*;
 /// A snapshot replaces the previous process object; missing details must not
 /// inherit a previous brew's phase or elapsed time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "db", derive(diesel::Insertable))]
+#[cfg_attr(feature = "db", derive(diesel::Insertable, diesel::Queryable, diesel::Selectable))]
 #[cfg_attr(feature = "db", diesel(table_name = roasted_db_schema::schema::gaggimate_status_frames))]
 #[cfg_attr(feature = "db", diesel(check_for_backend(diesel::sqlite::Sqlite)))]
 pub struct ProcessStatus {

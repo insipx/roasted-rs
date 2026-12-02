@@ -4,7 +4,7 @@ use super::*;
 
 /// State snapshot about the overall Gaggimate system.
 #[derive(Default, Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "db", derive(diesel::Insertable))]
+#[cfg_attr(feature = "db", derive(diesel::Insertable, diesel::Queryable, diesel::Selectable))]
 #[cfg_attr(feature = "db", diesel(table_name = roasted_db_schema::schema::gaggimate_status_frames))]
 #[cfg_attr(feature = "db", diesel(check_for_backend(diesel::sqlite::Sqlite)))]
 pub struct GaggimateSystemState {

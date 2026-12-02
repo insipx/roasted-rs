@@ -2,7 +2,7 @@ use diesel::{
     Insertable,
     deserialize::{self, FromSql},
     serialize::{self, IsNull, Output, ToSql},
-    sql_types::{BigInt, Integer, Text},
+    sql_types::{BigInt, Integer, Nullable, Text},
     sqlite::{Sqlite, SqliteValue},
 };
 
@@ -50,6 +50,19 @@ sqlite_text_enum!(ProcessActivity {
     Inactive => "inactive",
     Active => "active",
 });
+
+impl FromSql<Nullable<Text>, Sqlite> for ProcessActivity {
+    fn from_sql(value: SqliteValue<'_, '_, '_>) -> deserialize::Result<Self> {
+        <Self as FromSql<Text, Sqlite>>::from_sql(value)
+    }
+
+    fn from_nullable_sql(value: Option<SqliteValue<'_, '_, '_>>) -> deserialize::Result<Self> {
+        match value {
+            Some(value) => <Self as FromSql<Text, Sqlite>>::from_sql(value),
+            None => Ok(Self::Inactive),
+        }
+    }
+}
 
 sqlite_text_enum!(ProcessPhase {
     Infusion => "infusion",

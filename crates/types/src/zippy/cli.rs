@@ -19,7 +19,7 @@ pub enum ZippyAction {
     /// set the url of the roasted-rs service
     SetDaemonUrl(url::Url),
     /// Listen for audio
-    Listen,
+    Listen { uuid: UUID },
     /// Playback audio.
     Playback {
         /// specifies total number of audio frames in playback payload

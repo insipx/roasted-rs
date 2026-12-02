@@ -73,7 +73,8 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                     break;
                 };
                 let uuid = db.record_frames(&frames)?;
-                // derive features
+                // let summary = ShotSummary::compute()
+                // erive features
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
                 listen_for_shot_remarks(&mut tcp_write).await?;
@@ -122,7 +123,7 @@ pub(super) async fn audio_frame(
 }
 
 /// start the audio listen sequence
-async fn listen_for_shot_remarks(write: impl AsyncWrite + Unpin) -> Result<()> {
+async fn listen_for_shot_remarks(write: impl AsyncWrite + Unpin, uuid: &UUID) -> Result<()> {
     send_action(write, &ZippyAction::Listen).await
 }
 
