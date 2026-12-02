@@ -82,6 +82,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 let summary = ShotSummary::compute(&frames);
                 tracing::info!("\n----------------- {summary} -----------------\n----------------------------------");
                 // initiate LLM facts recital of first shot profiles
+
                 // Ask for shot taste
                 // listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
                 // give judgement
@@ -129,6 +130,7 @@ pub(super) async fn audio_frame(
     Ok(Some(()))
 }
 
+#[allow(unused)]
 /// start the audio listen sequence
 async fn listen_for_shot_remarks(write: impl AsyncWrite + Unpin, uuid: &UUID) -> Result<()> {
     send_action(write, &ZippyAction::Listen { uuid: *uuid.0.as_bytes() }).await

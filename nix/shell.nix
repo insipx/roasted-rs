@@ -51,7 +51,9 @@ let
       ++ lib.optionals isDarwin [
         darwin.cctools
       ];
-      LD_LIBRARY_PATH = "${lib.makeLibraryPath [ sqlite ]}:$LD_LIBRARY_PATH";
+      LD_LIBRARY_PATH = lib.makeLibraryPath (
+        [ sqlite ] ++ lib.optionals stdenv.hostPlatform.isLinux [ stdenv.cc.cc.lib ]
+      );
       shellHook = ''
         export TMP_DIR="$(mktemp -d /tmp/nix-shell-XXXXXX)"
         mkdir $TMP_DIR/sqlite

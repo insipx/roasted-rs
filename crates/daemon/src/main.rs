@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use color_eyre::eyre::{Result, WrapErr};
+use color_eyre::eyre::{Result, WrapErr, eyre};
+use kittentts::download::{LoadProgress, load_from_hub_cb};
 use roasted_db::Db;
 use tracing::Level;
 use tracing_subscriber::{filter::Targets, fmt, layer::SubscriberExt, util::SubscriberInitExt};
@@ -13,10 +14,13 @@ mod listeners;
 mod psa;
 mod server;
 
+const TTS_MODEL: &str = "KittenML/kitten-tts-nano-0.8-int8";
+
 #[tokio::main(flavor = "local")]
 async fn main() -> Result<()> {
     color_eyre::install()?;
     let Args { gaggimate, tcp_port, udp_port, loki } = args::parse_args()?;
+    load_tts().await?;
 
     if let Some(loki_url) = loki {
         let (layer, task) = tracing_loki::builder()
@@ -45,5 +49,23 @@ async fn main() -> Result<()> {
     ));
 
     tokio::try_join!(handle)?.0?;
+    Ok(())
+}
+
+// load TTS to cache it for use in a session
+async fn load_tts() -> Result<()> {
+    let _tts = tokio::task::spawn_blocking(move || {
+        load_from_hub_cb(TTS_MODEL, |progress| match progress {
+            LoadProgress::Fetching { step, total, file } => {
+                tracing::info!(step, total, %file, "Fetching KittenTTS asset");
+            }
+            LoadProgress::Loading => {
+                tracing::info!("Initializing KittenTTS ONNX session");
+            }
+        })
+    })
+    .await
+    .wrap_err("joining KittenTTS loader")?
+    .map_err(|err| eyre!("loading KittenTTS: {err:#}"))?;
     Ok(())
 }
