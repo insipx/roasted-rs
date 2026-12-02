@@ -29,7 +29,6 @@ use crate::{
 };
 
 const WEBAI_TWIL: &str = "hf.co/webAI-Official/TwIL-8B:TwIL-8B-Q4_K_M-balanced.gguf";
-const QWEN: &str = "qwen3.6:35b";
 
 pub struct RoastedDriver {
     gaggimate: Url,
@@ -95,8 +94,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 tracing::info!("\n----------------- {summary} -----------------\n----------------------------------");
                 let text = ollama.prompt(WEBAI_TWIL, &summary).await?;
                 tracing::info!("{text}");
-                send_action(&mut tcp_write, &ZippyAction::Playback).await?;
-                let frames = tts.speech(&text, audio.sink()).await?;
+                let frames = tts.speech(&text, &mut tcp_write, audio.sink()).await?;
                 send_action(&mut tcp_write, &ZippyAction::EndPlayback { frames }).await?;
                 tracing::info!("speech fed");
                 // conversation sequence
