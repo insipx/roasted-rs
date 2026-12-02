@@ -60,8 +60,8 @@ impl QwenTts {
         Ok(Self { url, client })
     }
 
-    /// generates speech and forwards it to a sink
-    pub async fn speech<'a, S>(&self, text: &str, mut sink: S) -> Result<()>
+    /// Generates speech, flushes it to the sink, and returns the frame count.
+    pub async fn speech<'a, S>(&self, text: &str, mut sink: S) -> Result<usize>
     where
         S: Sink<AudioPacketRef<'a>> + Unpin + 'a,
         S::Error: std::error::Error + Send + Sync + 'static,
@@ -78,7 +78,7 @@ impl QwenTts {
                 lang_code: "English",
                 response_format: "pcm",
                 stream: true,
-                streaming_interval: 0.5,
+                streaming_interval: 2.0,
             })
             .send()
             .await?
@@ -88,7 +88,7 @@ impl QwenTts {
         // Half a packet of 24 kHz PCM becomes a full packet at 48 kHz.
         let input_packet_bytes = AUDIO_CHUNK_BYTES / 2;
         let mut pcm = Vec::with_capacity(input_packet_bytes);
-        let mut sequence = 0u16;
+        let mut frames = 0;
         while let Some(bytes) = body.try_next().await? {
             let mut remaining = bytes.as_ref();
             while !remaining.is_empty() {
@@ -97,12 +97,12 @@ impl QwenTts {
                 remaining = &remaining[len..];
                 if pcm.len() == input_packet_bytes {
                     sink.feed(AudioPacketRef {
-                        header: AudioPacketHeader { sequence, stream_id: 1 },
+                        header: AudioPacketHeader { sequence: frames as u16, stream_id: 1 },
                         pcm: Cow::Owned(duplicate_samples(&pcm)),
                     })
                     .await?;
                     pcm.clear();
-                    sequence = sequence.wrapping_add(1);
+                    frames += 1;
                 }
             }
         }
@@ -111,14 +111,15 @@ impl QwenTts {
             ensure!(pcm.len() % 2 == 0, "Qwen3-TTS returned a partial PCM sample");
             pcm.resize(input_packet_bytes, 0);
             sink.feed(AudioPacketRef {
-                header: AudioPacketHeader { sequence, stream_id: 1 },
+                header: AudioPacketHeader { sequence: frames as u16, stream_id: 1 },
                 pcm: Cow::Owned(duplicate_samples(&pcm)),
             })
             .await?;
+            frames += 1;
         }
 
         sink.flush().await?;
-        Ok(())
+        Ok(frames)
     }
 }
 

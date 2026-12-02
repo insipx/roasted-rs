@@ -13,6 +13,7 @@ let
     lib.optionalAttrs stdenv.hostPlatform.isMusl {
       RUSTFLAGS = "-C target-feature=+crt-static";
       doCheck = false;
+        cmake
     }
     // {
       src = local.filesets.workspace;
@@ -28,6 +29,7 @@ let
       cargoExtraArgs = "--workspace --exclude roasted-zippy";
     };
   cargoArtifacts = rust.buildDepsOnly commonArgs;
+        cmake
 in
 rust.buildPackage (
   commonArgs

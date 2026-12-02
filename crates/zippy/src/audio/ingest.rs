@@ -214,11 +214,6 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 let mut ordered_buffer = VecDeque::with_capacity_in(500, &PSRAM_HEAP);
                 let prefill = MIN_BUFFER_MS as usize / 10;
                 buffer_audio(prefill, timeout.clone(), rx, &mut ordered_buffer).await?;
-                let mut buf = send_buf.take().unwrap();
-                let items = DMA_BUFFER_BYTES / AUDIO_CHUNK_BYTES;
-                for chunk in ordered_buffer.drain(..items) {
-                    buf.push(&chunk.pcm);
-                }
                 let gpio12 = gpio.gpio12.reborrow();
                 let gpio13 = gpio.gpio13.reborrow();
                 let gpio14 = gpio.gpio14.reborrow();
@@ -227,13 +222,22 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 let dma = dma.reborrow();
 
                 let i2s_tx = init_tx(i2s, dma, gpio12, gpio13, gpio14, gpio16)?;
+                let (descriptors, storage) = send_buf.take().unwrap().split();
+                // refresh the DmaBuffer, old once will have offset leftover.
+                let mut buf = DmaTxStreamBuf::new(descriptors, storage)
+                    .expect("valid playback DMA buffer geometry");
+                let items = DMA_BUFFER_BYTES / AUDIO_CHUNK_BYTES;
+                for chunk in ordered_buffer.drain(..items) {
+                    buf.push(&chunk.pcm);
+                }
                 let mut playback = i2s_tx.write(buf).map_err(|(err, _tx, buf)| {
                     *send_buf = Some(buf);
                     anyhow!("failed to start I²S TX DMA: {err:?}")
                 })?;
-                play_audio(rx, &mut playback, ordered_buffer).await?;
+                let result = play_audio(rx, &mut playback, ordered_buffer).await;
                 let (_, buf) = playback.stop();
                 *send_buf = Some(buf);
+                result?;
             }
             Events::VolumeUp => {
                 *volume += 5;
@@ -332,20 +336,26 @@ async fn buffer_audio(
     Ok(())
 }
 
-async fn end_signal(now: Instant, total_frames: &mut Option<usize>) {
-    if total_frames.is_none() {
-        *total_frames = Some(PLAYBACK_END.wait().await);
+async fn end_signal(started: Instant, end_at: &mut Option<Instant>, ring_empty: bool) {
+    let deadline = match *end_at {
+        Some(deadline) => deadline,
+        None => {
+            let frames = PLAYBACK_END.wait().await;
+            // 100ms grace period for any straggler udp packets
+            let deadline = (started + Duration::from_millis(frames as u64 * 10))
+                .max(Instant::now() + Duration::from_millis(100));
+            *end_at = Some(deadline);
+            deadline
+        }
+    };
+    if !ring_empty {
+        return future::pending().await;
     }
-    let frames = total_frames.as_ref().unwrap();
-    let deadline = now + Duration::from_millis((frames * 10) as u64);
-    // each frame is ~10ms
     Timer::at(deadline).await
 }
 /// Play audio to the speaker.
 ///
 /// # Arguments
-/// `frames` : the total number of audio frames to play
-/// `timeout`: stop playback after this [`Duration`] if `frames` is not hit
 /// `rx`: zerocopy channel communication with the Network task where Udp exists
 /// `playback` the Dma transfer buf for playback to audio device/chip/driver
 async fn play_audio(
@@ -353,33 +363,22 @@ async fn play_audio(
     playback: &mut I2sTxDmaTransfer<'_, Async, DmaTxStreamBuf>,
     mut ring: VecDeque<AudioChunk, &'static EspHeap>,
 ) -> Result<()> {
-    let now = Instant::now();
+    let started = Instant::now();
     tracing::info!("playing back audio");
-    let mut empty_count = 0;
-    let mut total_frames = None;
+    let mut end_at = None;
+    let silence = [0; AUDIO_CHUNK_BYTES];
     loop {
-        match select3(end_signal(now, &mut total_frames), rx.receive(), async {
-            if ring.is_empty() {
-                empty_count += 1;
-                tracing::info!(empty_count, "ring buffer empty");
-                return future::pending().await;
-            } else {
-                while playback.available_bytes() == 0 {
-                    playback
-                        .wait_for_available_async()
-                        .await
-                        .map_err(|e| anyhow!("no available space in playback buffer {e:?}"))?;
-                }
+        match select3(end_signal(started, &mut end_at, ring.is_empty()), rx.receive(), async {
+            while playback.available_bytes() < AUDIO_CHUNK_BYTES {
+                playback.wait_for_available_async().await.map_err(|e| {
+                    anyhow!("failed to wait for available space in playback buffer {e:?}")
+                })?;
             }
             Ok::<_, anyhow::Error>(())
         })
         .await
         {
-            // timed out, stop receiving audio
-            Either3::First(_) => {
-                tracing::info!("audio timed out");
-                break;
-            }
+            Either3::First(_) => break,
             Either3::Second(audio) => {
                 match ring.binary_search_by_key(&audio.sequence, |a: &AudioChunk| a.sequence) {
                     Err(index) => ring.insert(index, *audio),
@@ -389,24 +388,16 @@ async fn play_audio(
                 }
                 rx.receive_done();
             }
-            // dma has bytes available
-            Either3::Third(_) => {
-                if let Some(frame) = ring.pop_front() {
-                    let mut written = 0;
-                    while written < frame.pcm.len() {
-                        written += playback.push(&frame.pcm[written..]);
-                        if playback.available_bytes() == 0 {
-                            playback.wait_for_available_async().await.map_err(|e| {
-                                anyhow!(
-                                    "failed to wait for available space in playback buffer {e:?}"
-                                )
-                            })?;
-                        }
-                    }
-                }
+            Either3::Third(ready) => {
+                ready?;
+                let pcm = ring.front().map_or(&silence, |frame| &frame.pcm);
+                anyhow::ensure!(playback.push(pcm) == pcm.len(), "short playback DMA write");
+                ring.pop_front();
             }
         }
     }
+    // Let the queued descriptors and the I²S FIFO finish before stopping DMA.
+    Timer::after_millis(((DMA_BUFFER_BYTES / AUDIO_CHUNK_BYTES + 1) * 10) as u64).await;
     tracing::info!("audio played");
     Ok(())
 }

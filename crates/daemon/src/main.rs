@@ -13,8 +13,6 @@ mod listeners;
 mod psa;
 mod server;
 
-const TTS_MODEL: &str = "KittenML/kitten-tts-nano-0.8-int8";
-
 #[tokio::main(flavor = "local")]
 async fn main() -> Result<()> {
     color_eyre::install()?;
