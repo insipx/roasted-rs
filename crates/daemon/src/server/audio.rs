@@ -46,8 +46,7 @@ pub(super) async fn end_listening(
         }
     }
     tracing::info!(len = pcm.len(), "assembled audio");
-    send_action(tcp_write, &ZippyAction::Playback { frames: pcm.len() / AUDIO_CHUNK_BYTES })
-        .await?;
+    send_action(&mut *tcp_write, &ZippyAction::Playback).await?;
     let mut sink = audio.sink();
     let (chunks, _) = pcm.as_chunks::<AUDIO_CHUNK_BYTES>();
     let mut packets = stream::iter(chunks.iter().enumerate().map(async |(i, pcm)| {
@@ -61,6 +60,12 @@ pub(super) async fn end_listening(
     .buffered(1);
     sink.send_all(&mut packets).await.map_err(|_| eyre!("sending audio brokey"))?;
     audio_buffer.clear();
+    send_action(
+        &mut *tcp_write,
+        &ZippyAction::EndPlayback { frames: pcm.len() / AUDIO_CHUNK_BYTES },
+    )
+    .await?;
+
     tracing::info!("audio written to zippy");
     Ok(())
 }

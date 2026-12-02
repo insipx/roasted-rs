@@ -24,7 +24,9 @@ pub enum ZippyAction {
         uuid: [u8; 16],
     },
     /// Playback audio.
-    Playback {
+    Playback,
+    /// End audio playback
+    EndPlayback {
         /// specifies total number of audio frames in playback payload
         frames: usize,
     },
@@ -44,7 +46,8 @@ impl core::fmt::Display for ZippyAction {
             ZippyAction::ListPorts => write!(f, "ListPorts"),
             ZippyAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
             ZippyAction::Listen { .. } => write!(f, "Listen"),
-            ZippyAction::Playback { .. } => write!(f, "Playback"),
+            ZippyAction::Playback => write!(f, "Playback"),
+            ZippyAction::EndPlayback { .. } => write!(f, "EndPlayback"),
             ZippyAction::Die => write!(f, "Die"),
             ZippyAction::VolumeUp => write!(f, "VolumeUp"),
             ZippyAction::VolumeDown => write!(f, "VolumeDown"),

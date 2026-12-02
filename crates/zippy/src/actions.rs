@@ -14,7 +14,7 @@ use roasted_types::zippy::{InitWifi, ZippyAction, ZippyResponse};
 
 use crate::{
     db::{self, Database},
-    eventbus::{EventPublisher, Events},
+    eventbus::{EventPublisher, Events, PLAYBACK_END},
 };
 
 pub struct CommandExecutor {
@@ -78,9 +78,8 @@ impl CommandExecutor {
             ZippyAction::Listen { uuid } => {
                 self.publisher.publish_immediate(Events::BeginListening { uuid });
             }
-            ZippyAction::Playback { frames } => {
-                self.publisher.publish_immediate(Events::BeginOutput { frames })
-            }
+            ZippyAction::Playback => self.publisher.publish_immediate(Events::BeginOutput),
+            ZippyAction::EndPlayback { frames } => PLAYBACK_END.signal(frames),
             ZippyAction::Die => self.publisher.publish_immediate(Events::Die),
             ZippyAction::VolumeUp => todo!(),
             ZippyAction::VolumeDown => todo!(),

@@ -23,7 +23,7 @@ use super::audio_chips::*;
 use crate::{
     PSRAM_HEAP,
     configuration::{AUDIO_CHUNK_BYTES, MIN_BUFFER_MS},
-    eventbus::Events,
+    eventbus::{Events, PLAYBACK_END},
 };
 
 const DMA_BUFFER_BYTES: usize = 7680;
@@ -206,7 +206,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     last_sequence_id,
                 });
             }
-            Events::BeginOutput { frames } => {
+            Events::BeginOutput => {
                 tracing::info!("starting output");
                 // use a timeout to stop receiving when we haven't received a frame
                 let timeout = Duration::from_millis(1_000);
@@ -231,7 +231,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                     *send_buf = Some(buf);
                     anyhow!("failed to start I²S TX DMA: {err:?}")
                 })?;
-                play_audio(frames, rx, &mut playback, ordered_buffer).await?;
+                play_audio(rx, &mut playback, ordered_buffer).await?;
                 let (_, buf) = playback.stop();
                 *send_buf = Some(buf);
             }
@@ -332,6 +332,15 @@ async fn buffer_audio(
     Ok(())
 }
 
+async fn end_signal(now: Instant, total_frames: &mut Option<usize>) {
+    if total_frames.is_none() {
+        *total_frames = Some(PLAYBACK_END.wait().await);
+    }
+    let frames = total_frames.as_ref().unwrap();
+    let deadline = now + Duration::from_millis((frames * 10) as u64);
+    // each frame is ~10ms
+    Timer::at(deadline).await
+}
 /// Play audio to the speaker.
 ///
 /// # Arguments
@@ -340,16 +349,16 @@ async fn buffer_audio(
 /// `rx`: zerocopy channel communication with the Network task where Udp exists
 /// `playback` the Dma transfer buf for playback to audio device/chip/driver
 async fn play_audio(
-    frames: usize,
     rx: &mut OutputReceiver<'_>,
     playback: &mut I2sTxDmaTransfer<'_, Async, DmaTxStreamBuf>,
     mut ring: VecDeque<AudioChunk, &'static EspHeap>,
 ) -> Result<()> {
-    let deadline = Instant::now() + Duration::from_millis((10 * frames) as u64);
+    let now = Instant::now();
     tracing::info!("playing back audio");
     let mut empty_count = 0;
+    let mut total_frames = None;
     loop {
-        match select3(Timer::at(deadline), rx.receive(), async {
+        match select3(end_signal(now, &mut total_frames), rx.receive(), async {
             if ring.is_empty() {
                 empty_count += 1;
                 tracing::info!(empty_count, "ring buffer empty");

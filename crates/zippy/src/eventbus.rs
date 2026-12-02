@@ -2,6 +2,7 @@ use anyhow::{Result, anyhow};
 use embassy_sync::{
     blocking_mutex::raw::{CriticalSectionRawMutex, NoopRawMutex},
     pubsub::{PubSubChannel, publisher::Publisher, subscriber::Subscriber},
+    signal::Signal,
     zerocopy_channel,
 };
 use static_cell::StaticCell;
@@ -22,7 +23,8 @@ pub enum Events {
         stream_id: u8,
         last_sequence_id: u16,
     },
-    BeginOutput {
+    BeginOutput,
+    EndOutput {
         frames: usize,
     },
     Die,
@@ -52,3 +54,5 @@ pub static INGEST: StaticCell<zerocopy_channel::Channel<'_, NoopRawMutex, AudioC
     StaticCell::new();
 pub static OUTPUT: StaticCell<zerocopy_channel::Channel<'_, NoopRawMutex, AudioChunk>> =
     StaticCell::new();
+
+pub static PLAYBACK_END: Signal<CriticalSectionRawMutex, usize> = Signal::new();
