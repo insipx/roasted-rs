@@ -122,11 +122,11 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 audio_ingest.receive_done();
             }
             Either4::Second(command) => match command {
-                Events::EndListening { stream_id, last_sequence_id } => {
+                Events::EndListening { uuid, stream_id, last_sequence_id } => {
                     udp_session.flush().await?;
                     send(
                         &mut tcp_pair.write,
-                        ZippyResponse::EndListening { stream_id, last_sequence_id },
+                        ZippyResponse::EndListening { uuid, stream_id, last_sequence_id },
                     )
                     .await?;
                 }

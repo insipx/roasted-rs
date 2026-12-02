@@ -14,8 +14,11 @@ pub enum Events {
     SetWiFi,
     SetDaemonUrl,
     Start,
-    BeginListening,
+    BeginListening {
+        uuid: [u8; 16],
+    },
     EndListening {
+        uuid: [u8; 16],
         stream_id: u8,
         last_sequence_id: u16,
     },

@@ -3,7 +3,7 @@ use std::{borrow::Cow, time::Duration};
 use color_eyre::eyre::{Error, Result, eyre};
 use futures::{StreamExt, stream};
 use roasted_data_streams::udp::{AudioPacketHeader, AudioPacketRef};
-use roasted_types::zippy::ZippyAction;
+use roasted_types::{db::UUID, zippy::ZippyAction};
 use tokio::net::tcp::OwnedWriteHalf;
 
 use super::driver::{audio_frame, send_action};
@@ -15,6 +15,7 @@ pub(super) async fn end_listening(
     audio: &mut AudioListener,
     audio_buffer: &mut Vec<AudioPacketRef<'static>>,
     tcp_write: &mut OwnedWriteHalf,
+    uuid: UUID,
     last_sequence_id: u16,
 ) -> Result<()> {
     // collect any extra frames
@@ -32,7 +33,7 @@ pub(super) async fn end_listening(
             result?;
         }
     }
-    tracing::info!(len = audio_buffer.len(), "received audio");
+    tracing::info!(%uuid, len = audio_buffer.len(), "received audio");
     // TODO: can make this more memory efficient
     // fill any dropped packets with silence
     let mut pcm = vec![0; usize::from(last_sequence_id) * AUDIO_CHUNK_BYTES];

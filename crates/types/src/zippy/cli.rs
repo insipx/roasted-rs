@@ -19,7 +19,10 @@ pub enum ZippyAction {
     /// set the url of the roasted-rs service
     SetDaemonUrl(url::Url),
     /// Listen for audio
-    Listen { uuid: UUID },
+    Listen {
+        /// Shot UUID bytes, or the nil UUID for a manual capture.
+        uuid: [u8; 16],
+    },
     /// Playback audio.
     Playback {
         /// specifies total number of audio frames in playback payload
@@ -40,7 +43,7 @@ impl core::fmt::Display for ZippyAction {
             ZippyAction::InitWifi(_) => write!(f, "InitWifi"),
             ZippyAction::ListPorts => write!(f, "ListPorts"),
             ZippyAction::SetDaemonUrl(_) => write!(f, "SetDaemonUrl"),
-            ZippyAction::Listen => write!(f, "Listen"),
+            ZippyAction::Listen { .. } => write!(f, "Listen"),
             ZippyAction::Playback { .. } => write!(f, "Playback"),
             ZippyAction::Die => write!(f, "Die"),
             ZippyAction::VolumeUp => write!(f, "VolumeUp"),
@@ -70,6 +73,8 @@ pub enum ZippyResponse {
     Message(String),
     /// Zippy has Stopped listening to audio
     EndListening {
+        /// UUID from the corresponding [`ZippyAction::Listen`] action.
+        uuid: [u8; 16],
         /// Id of the stream which ended
         stream_id: u8,
         /// last sequence_id of the stream

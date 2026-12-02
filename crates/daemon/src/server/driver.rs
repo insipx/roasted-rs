@@ -10,7 +10,10 @@ use color_eyre::eyre::{Context, Result};
 use futures::TryStreamExt;
 use roasted_data_streams::{udp::AudioPacketRef, zippy::ResponseStream};
 use roasted_db::Db;
-use roasted_types::zippy::{ZippyAction, ZippyResponse};
+use roasted_types::{
+    db::UUID,
+    zippy::{ZippyAction, ZippyResponse},
+};
 use tokio::{
     io::{AsyncWrite, AsyncWriteExt},
     net::{TcpStream, tcp::OwnedWriteHalf},
@@ -77,7 +80,7 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 // erive features
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
-                listen_for_shot_remarks(&mut tcp_write).await?;
+                listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
                 // give judgement
                 // conversation sequence
                 // end
@@ -92,8 +95,9 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                     break;
                 };
                 match response {
-                    ZippyResponse::EndListening { stream_id: _, last_sequence_id } => {
-                        end_listening(&mut audio, &mut audio_buffer, &mut tcp_write, last_sequence_id).await?;
+                    ZippyResponse::EndListening { uuid, last_sequence_id, .. } => {
+                        let uuid = UUID::from(uuid::Uuid::from_bytes(uuid));
+                        end_listening(&mut audio, &mut audio_buffer, &mut tcp_write, uuid, last_sequence_id).await?;
                     },
                     ZippyResponse::Die => {
                         tracing::info!("Zippy shutting down");
@@ -124,7 +128,7 @@ pub(super) async fn audio_frame(
 
 /// start the audio listen sequence
 async fn listen_for_shot_remarks(write: impl AsyncWrite + Unpin, uuid: &UUID) -> Result<()> {
-    send_action(write, &ZippyAction::Listen).await
+    send_action(write, &ZippyAction::Listen { uuid: *uuid.0.as_bytes() }).await
 }
 
 pub(super) async fn send_action(

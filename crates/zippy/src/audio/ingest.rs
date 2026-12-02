@@ -180,7 +180,7 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
     let publisher = crate::eventbus::publisher()?;
     loop {
         match subscriber.next_message_pure().await {
-            Events::BeginListening => {
+            Events::BeginListening { uuid } => {
                 let gpio12 = gpio.gpio12.reborrow();
                 let gpio13 = gpio.gpio13.reborrow();
                 let gpio14 = gpio.gpio14.reborrow();
@@ -200,8 +200,11 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
                 let (_i2s_rx, buf) = capture.stop();
                 *recv_buf = Some(buf);
                 let last_sequence_id = result?;
-                publisher
-                    .publish_immediate(Events::EndListening { stream_id: 0, last_sequence_id });
+                publisher.publish_immediate(Events::EndListening {
+                    uuid,
+                    stream_id: 0,
+                    last_sequence_id,
+                });
             }
             Events::BeginOutput { frames } => {
                 tracing::info!("starting output");

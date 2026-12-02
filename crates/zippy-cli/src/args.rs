@@ -123,7 +123,7 @@ pub fn parse_args() -> Result<Args> {
                     Command::InitWifi => Some(parse_wifi(&mut parser)?),
                     Command::ListPorts => Some(ZippyAction::ListPorts),
                     Command::SetDaemonUrl => Some(parse_durl(&mut parser)?),
-                    Command::Listen => Some(ZippyAction::Listen),
+                    Command::Listen => Some(ZippyAction::Listen { uuid: [0; 16] }),
                     Command::Die => Some(ZippyAction::Die),
                     Command::VolumeUp => Some(ZippyAction::VolumeUp),
                     Command::VolumeDown => Some(ZippyAction::VolumeDown),
