@@ -51,9 +51,10 @@ let
       ++ lib.optionals isDarwin [
         darwin.cctools
       ];
-      LD_LIBRARY_PATH = lib.makeLibraryPath (
-        [ sqlite ] ++ lib.optionals stdenv.hostPlatform.isLinux [ stdenv.cc.cc.lib ]
-      );
+      env = lib.optionalAttrs (stdenv.hostPlatform.rust.rustcTarget == "x86_64-unknown-linux-gnu") {
+        # Use Nix's wrapped linker so it records runtime library paths.
+        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C linker-features=-lld";
+      };
       shellHook = ''
         export TMP_DIR="$(mktemp -d /tmp/nix-shell-XXXXXX)"
         mkdir $TMP_DIR/sqlite
