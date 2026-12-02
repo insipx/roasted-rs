@@ -22,7 +22,10 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::audio::end_listening;
-use crate::listeners::{audio::AudioListener, gaggimate::GaggimateListener};
+use crate::{
+    features::ShotSummary,
+    listeners::{audio::AudioListener, gaggimate::GaggimateListener},
+};
 
 pub struct RoastedDriver {
     gaggimate: Url,
@@ -76,8 +79,8 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                     break;
                 };
                 let uuid = db.record_frames(&frames)?;
-                // let summary = ShotSummary::compute()
-                // erive features
+                let summary = ShotSummary::compute(&frames);
+                tracing::info!("{summary}");
                 // initiate LLM facts recital of first shot profiles
                 // Ask for shot taste
                 listen_for_shot_remarks(&mut tcp_write, &uuid).await?;

@@ -1,3 +1,5 @@
+use std::{fmt, time::Duration};
+
 use roasted_types::{
     daemon::ShotSet,
     ws::gaggimate::{
@@ -25,6 +27,57 @@ impl ShotSummary {
             temperature: Temperature::compute(set),
             flow: Flow::compute(set),
         }
+    }
+}
+
+impl fmt::Display for ShotSummary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let seconds = |ms| Duration::from_millis(ms).as_secs_f64();
+        let reading = |value: Option<f64>, unit, precision| match value {
+            Some(value) => format!("{value:.precision$} {unit}"),
+            None => "unavailable".to_owned(),
+        };
+
+        writeln!(f, "Shot summary")?;
+        writeln!(
+            f,
+            "  Timing        {:.1} s total ({:.1} s infusion, {:.1} s brew)",
+            seconds(self.timing.total_ms),
+            seconds(self.timing.infusion_ms),
+            seconds(self.timing.brew_ms),
+        )?;
+        writeln!(
+            f,
+            "  Yield         {} (target {})",
+            reading(self.brew_yield.measured_grams, "g", 1),
+            reading(self.brew_yield.target_grams, "g", 1),
+        )?;
+
+        let steps = &self.pressure.median_bar_by_step;
+        if steps.is_empty() {
+            writeln!(f, "  Pressure      unavailable")?;
+        } else {
+            writeln!(f, "  Pressure      median by step")?;
+            for (index, (label, bar)) in steps.iter().enumerate() {
+                match label.as_deref().filter(|label| !label.is_empty()) {
+                    Some(label) => writeln!(f, "    {label}  {bar:.1} bar")?,
+                    None => writeln!(f, "    Step {}  {bar:.1} bar", index + 1)?,
+                }
+            }
+        }
+
+        writeln!(
+            f,
+            "  Temperature   start {}, change {}",
+            reading(self.temperature.start_c, "°C", 1),
+            reading(self.temperature.change_c, "°C", 1),
+        )?;
+        write!(
+            f,
+            "  Brew flow     start {}, end {}",
+            reading(self.flow.start_g_per_s, "g/s", 2),
+            reading(self.flow.end_g_per_s, "g/s", 2),
+        )
     }
 }
 
