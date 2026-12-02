@@ -9,6 +9,8 @@ use tokio::net::tcp::OwnedWriteHalf;
 use super::driver::{audio_frame, send_action};
 use crate::listeners::audio::AudioListener;
 
+mod qwentts;
+
 const AUDIO_CHUNK_BYTES: usize = 960;
 
 pub(super) async fn end_listening(

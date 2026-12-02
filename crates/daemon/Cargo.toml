@@ -15,6 +15,7 @@ lexopt.workspace = true
 mbedtls-rs-sys = "0.3"
 pin-project-lite.workspace = true
 postcard.workspace = true
+reqwest = { workspace = true, features = ["rustls", "json", "stream"] }
 roasted-data-streams.workspace = true
 roasted-db.workspace = true
 roasted-types = { workspace = true, features = ["all"] }

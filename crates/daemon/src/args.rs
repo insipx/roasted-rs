@@ -16,6 +16,8 @@ pub struct Args {
     pub loki: Option<Url>,
     /// Optional base URL for the Ollama server.
     pub ollama_url: Option<Url>,
+    /// Optional base URL for the Qwen3-TTS server.
+    pub qwen3_tts_url: Option<Url>,
 }
 
 /// Parse the static website directory from the command line
@@ -27,6 +29,7 @@ pub fn parse_args() -> Result<Args> {
     let mut udp_port = 54444;
     let mut loki = None;
     let mut ollama_url = None;
+    let mut qwen3_tts_url = None;
     let mut parser = lexopt::Parser::from_env();
     let err = |name| format!("failed to parse argument `{name}`");
     while let Some(arg) = parser.next()? {
@@ -40,6 +43,10 @@ pub fn parse_args() -> Result<Args> {
             Long("ollama-url") => {
                 ollama_url = Some(parser.value()?.parse::<Url>().wrap_err(err("ollama-url"))?);
             }
+            Long("qwen3-tts-url") => {
+                qwen3_tts_url =
+                    Some(parser.value()?.parse::<Url>().wrap_err(err("qwen3-tts-url"))?);
+            }
             Long("tcp_port") => {
                 tcp_port = parser.value()?.parse().wrap_err(err("tcp_port"))?;
             }
@@ -48,7 +55,8 @@ pub fn parse_args() -> Result<Args> {
             }
             Short('h') | Long("help") => {
                 println!(
-                    "Usage: roasted-daemon -g URL [--tcp_port PORT] [--udp_port PORT] [--loki URL] [--ollama-url URL]"
+                    "Usage: roasted-daemon -g URL [--tcp_port PORT] [--udp_port PORT] \
+                     [--loki URL] [--ollama-url URL] [--qwen3-tts-url URL]"
                 );
                 std::process::exit(0);
             }
@@ -60,5 +68,5 @@ pub fn parse_args() -> Result<Args> {
         panic!("no gaggimate URL provided")
     }
 
-    Ok(Args { gaggimate: gaggimate.unwrap(), tcp_port, udp_port, loki, ollama_url })
+    Ok(Args { gaggimate: gaggimate.unwrap(), tcp_port, udp_port, loki, ollama_url, qwen3_tts_url })
 }
