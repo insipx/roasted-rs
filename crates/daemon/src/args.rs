@@ -15,9 +15,9 @@ pub struct Args {
     /// Url. when given will send application logs to Loki.
     pub loki: Option<Url>,
     /// Optional base URL for the Ollama server.
-    pub ollama_url: Option<Url>,
+    pub ollama_url: Url,
     /// Optional base URL for the Qwen3-TTS server.
-    pub qwen3_tts_url: Option<Url>,
+    pub qwen3_tts_url: Url,
 }
 
 /// Parse the static website directory from the command line
@@ -68,5 +68,20 @@ pub fn parse_args() -> Result<Args> {
         panic!("no gaggimate URL provided")
     }
 
-    Ok(Args { gaggimate: gaggimate.unwrap(), tcp_port, udp_port, loki, ollama_url, qwen3_tts_url })
+    if qwen3_tts_url.is_none() {
+        panic!("no qwen3-tts-url");
+    }
+
+    if ollama_url.is_none() {
+        panic!("no ollama_url");
+    }
+
+    Ok(Args {
+        gaggimate: gaggimate.unwrap(),
+        tcp_port,
+        udp_port,
+        loki,
+        ollama_url: ollama_url.unwrap(),
+        qwen3_tts_url: qwen3_tts_url.unwrap(),
+    })
 }

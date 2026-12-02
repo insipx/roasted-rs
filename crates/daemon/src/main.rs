@@ -18,14 +18,8 @@ const TTS_MODEL: &str = "KittenML/kitten-tts-nano-0.8-int8";
 #[tokio::main(flavor = "local")]
 async fn main() -> Result<()> {
     color_eyre::install()?;
-    let Args {
-        gaggimate,
-        tcp_port,
-        udp_port,
-        loki,
-        ollama_url: _ollama_url,
-        qwen3_tts_url: _qwen3_tts_url,
-    } = args::parse_args()?;
+    let Args { gaggimate, tcp_port, udp_port, loki, ollama_url, qwen3_tts_url } =
+        args::parse_args()?;
 
     if let Some(loki_url) = loki {
         let (layer, task) = tracing_loki::builder()
@@ -50,7 +44,13 @@ async fn main() -> Result<()> {
     let keys = DtlsKeys::new()?;
     psa::init()?;
     let handle = tokio::task::spawn_local(server::spawner::server(
-        tcp_port, udp_port, gaggimate, db_path, keys,
+        tcp_port,
+        udp_port,
+        gaggimate,
+        db_path,
+        keys,
+        qwen3_tts_url,
+        ollama_url,
     ));
 
     tokio::try_join!(handle)?.0?;

@@ -9,7 +9,10 @@ use tokio::net::tcp::OwnedWriteHalf;
 use super::driver::{audio_frame, send_action};
 use crate::listeners::audio::AudioListener;
 
-mod qwentts;
+pub(super) mod ollama;
+pub(super) mod qwentts;
+pub(super) use ollama::*;
+pub(super) use qwentts::*;
 
 const AUDIO_CHUNK_BYTES: usize = 960;
 

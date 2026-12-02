@@ -25,6 +25,8 @@ pub async fn server(
     gaggimate: Url,
     db: PathBuf,
     dtls: DtlsKeys,
+    tts_url: Url,
+    ollama_url: Url,
 ) -> Result<()> {
     let socket = TcpSocket::new_v4()?;
     let keepalive = TcpKeepalive::new()
@@ -57,7 +59,7 @@ pub async fn server(
                 let udp = udp.clone();
                 let audio = AudioListener::connect(udp, &dtls.cert, &dtls.key).await?;
 
-                let driver = RoastedDriver::new(gm, socket, db, audio, token.clone());
+                let driver = RoastedDriver::new(gm, socket, db, audio, token.clone(), tts_url.clone(), ollama_url.clone());
                 let handle = tokio::task::spawn_local(async move {
                     if let Err(error) = driver.run().await {
                         tracing::error!(%addr, ?error, "driver failed");

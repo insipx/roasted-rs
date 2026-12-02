@@ -25,7 +25,11 @@ use super::audio::end_listening;
 use crate::{
     features::ShotSummary,
     listeners::{audio::AudioListener, gaggimate::GaggimateListener},
+    server::audio::{Ollama, QwenTts},
 };
+
+const WEBAI_TWIL: &str = "hf.co/webAI-Official/TwIL-8B:TwIL-8B-Q4_K_M-balanced.gguf";
+const QWEN: &str = "qwen3.6:35b";
 
 pub struct RoastedDriver {
     gaggimate: Url,
@@ -34,6 +38,8 @@ pub struct RoastedDriver {
     tcp_write: OwnedWriteHalf,
     audio: AudioListener,
     token: CancellationToken,
+    tts_url: Url,
+    ollama_url: Url,
 }
 
 impl RoastedDriver {
@@ -43,6 +49,8 @@ impl RoastedDriver {
         db: PathBuf,
         audio: AudioListener,
         token: CancellationToken,
+        tts_url: Url,
+        ollama_url: Url,
     ) -> Self {
         let (read, write) = socket.into_split();
         Self {
@@ -52,6 +60,8 @@ impl RoastedDriver {
             db,
             audio,
             token,
+            tts_url,
+            ollama_url,
         }
     }
 
@@ -70,6 +80,8 @@ async fn run(driver: RoastedDriver) -> Result<()> {
     tracing::info!(url = %gaggimate, "connected to gaggimate");
 
     let mut db = Db::connect(&db)?;
+    let tts = QwenTts::connect(driver.tts_url).await?;
+    let ollama = Ollama::connect(driver.ollama_url).await?;
     let mut audio_buffer: Vec<AudioPacketRef> = Vec::new();
 
     loop {
@@ -83,6 +95,8 @@ async fn run(driver: RoastedDriver) -> Result<()> {
                 tracing::info!("\n----------------- {summary} -----------------\n----------------------------------");
                 // initiate LLM facts recital of first shot profiles
 
+                let text = ollama.prompt(WEBAI_TWIL, &summary).await?;
+                tts.speech(&text, &mut audio).await?;
                 // Ask for shot taste
                 // listen_for_shot_remarks(&mut tcp_write, &uuid).await?;
                 // give judgement
