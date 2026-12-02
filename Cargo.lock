@@ -3413,6 +3413,7 @@ dependencies = [
  "roasted-data-streams",
  "roasted-db",
  "roasted-types",
+ "serde",
  "serde_json",
  "socket2",
  "tokio",

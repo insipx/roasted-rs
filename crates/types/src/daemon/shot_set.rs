@@ -1,6 +1,9 @@
 use alloc::vec::Vec;
 
-use crate::daemon::GaggimateState;
+use crate::{
+    daemon::GaggimateState,
+    ws::gaggimate::ProcessPhase::{Brew, Infusion},
+};
 
 /// The accumulated state of a single shot pull
 #[derive(Debug, Clone)]
@@ -17,5 +20,10 @@ impl ShotSet {
     /// get the inner set
     pub fn iter(&self) -> impl Iterator<Item = &GaggimateState> {
         self.inner.iter()
+    }
+
+    /// iterate only over frames that are in either `Infusion` or `Brew` phases
+    pub fn shot_frames(&self) -> impl Iterator<Item = &GaggimateState> {
+        self.iter().filter(|frame| matches!(frame.process.phase, Some(Infusion | Brew)))
     }
 }

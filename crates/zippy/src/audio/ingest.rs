@@ -235,13 +235,13 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
             Events::VolumeUp => {
                 *volume += 5;
                 es8311
-                    .volume_set(i2c, *volume, None)
+                    .volume_set(&mut i2c, *volume, None)
                     .map_err(|err| anyhow!("ES8311 Volume setup failed: {err:?}"))?;
             }
             Events::VolumeDown => {
                 *volume -= 5;
                 es8311
-                    .volume_set(i2c, *volume, None)
+                    .volume_set(&mut i2c, *volume, None)
                     .map_err(|err| anyhow!("ES8311 Volume setup failed: {err:?}"))?;
             }
             _ => continue,

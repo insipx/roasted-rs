@@ -80,6 +80,8 @@ impl CommandExecutor {
                 self.publisher.publish_immediate(Events::BeginOutput { frames })
             }
             ZippyAction::Die => self.publisher.publish_immediate(Events::Die),
+            ZippyAction::VolumeUp => todo!(),
+            ZippyAction::VolumeDown => todo!(),
         }
         self.end().await?;
         Ok(())
