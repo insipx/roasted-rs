@@ -1,0 +1,15 @@
+{
+  "name": "roasted-slides",
+  "private": true,
+  "scripts": {
+    "dev": "slidev",
+    "build": "slidev build"
+  },
+  "devDependencies": {
+    "@slidev/cli": "53.2.1",
+    "@slidev/theme-default": "0.25.0"
+  },
+  "dependencies": {
+    "@slidev/theme-seriph": "^0.25.0"
+  }
+}

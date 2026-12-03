@@ -80,7 +80,7 @@ async fn main(spawner: Spawner) -> () {
     esp_println::logger::init_logger(log::LevelFilter::Debug);
     tracing::info!(firmware_version = env!("CARGO_PKG_VERSION"), "starting Zippy");
 
-    let rw = esp_hal::uart::Uart::new(peripherals.UART0, Default::default())
+    let uart = esp_hal::uart::Uart::new(peripherals.UART0, Default::default())
         .expect("UART init failed")
         .with_rx(peripherals.GPIO5)
         .with_tx(peripherals.GPIO6)
@@ -94,7 +94,7 @@ async fn main(spawner: Spawner) -> () {
         .spawner(spawner)
         .timer(peripherals.TIMG0)
         .cpu(peripherals.FROM_CPU_INTR0)
-        .rw(rw)
+        .rw(uart)
         .db(db)
         .hmac(peripherals.HMAC)
         .wifi(peripherals.WIFI)

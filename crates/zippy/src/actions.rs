@@ -81,8 +81,8 @@ impl CommandExecutor {
             ZippyAction::Playback => self.publisher.publish_immediate(Events::BeginOutput),
             ZippyAction::EndPlayback { frames } => PLAYBACK_END.signal(frames),
             ZippyAction::Die => self.publisher.publish_immediate(Events::Die),
-            ZippyAction::VolumeUp => todo!(),
-            ZippyAction::VolumeDown => todo!(),
+            ZippyAction::VolumeUp => self.publisher.publish_immediate(Events::VolumeUp),
+            ZippyAction::VolumeDown => self.publisher.publish_immediate(Events::VolumeDown),
         }
         self.end().await?;
         Ok(())

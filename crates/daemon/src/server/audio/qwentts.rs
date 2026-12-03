@@ -53,8 +53,8 @@ struct SpeechRequest<'a> {
 }
 
 // 0.6B a bit faster
-// const MODEL: &str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit";
-const MODEL: &str = "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit";
+const MODEL: &str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit";
+// const MODEL: &str = "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit";
 const INSTRUCT: &str = "Dry and deadpan. Speak casually, with a short pause before the punchline. Mock the user a little.";
 const QWEN_SAMPLE_RATE: usize = 24_000;
 const ZIPPY_SAMPLE_RATE: usize = 48_000;

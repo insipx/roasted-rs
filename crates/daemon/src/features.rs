@@ -69,8 +69,8 @@ impl fmt::Display for ShotSummary {
         writeln!(
             f,
             "  Temperature   start {}, change {}",
-            reading(self.temperature.start_c, "°C", 1),
-            reading(self.temperature.change_c, "°C", 1),
+            reading(self.temperature.start, "°C", 1),
+            reading(self.temperature.change, "°C", 1),
         )?;
         write!(
             f,
@@ -166,16 +166,16 @@ impl Pressure {
 /// temperature changes
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Temperature {
-    pub start_c: Option<f64>,
-    pub change_c: Option<f64>,
+    pub start: Option<f64>,
+    pub change: Option<f64>,
 }
 
 impl Temperature {
     pub fn compute(set: &ShotSet) -> Self {
         let mut temperatures = set.shot_frames().map(|frame| frame.current_temperature);
-        let start_c = temperatures.next();
-        let change_c = start_c.zip(temperatures.last()).map(|(start, end)| end - start);
-        Self { start_c, change_c }
+        let start = temperatures.next();
+        let change = start.zip(temperatures.last()).map(|(start, end)| end - start);
+        Self { start, change }
     }
 }
 

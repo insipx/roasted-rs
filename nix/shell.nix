@@ -68,5 +68,8 @@ in
     { pkgs, ... }:
     {
       devShells.default = pkgs.callPackage shell { };
+      devShells.slidev = pkgs.mkShell {
+        packages = [ pkgs.nodejs_24 ];
+      };
     };
 }

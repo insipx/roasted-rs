@@ -1,6 +1,7 @@
 /target
 .direnv
 .direnv/**
+slides/.direnv/**
 **/.direnv/**
 result
 result/**
