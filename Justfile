@@ -24,3 +24,6 @@ zippy-memory elf="":
 # Launch the Gaggimate mock server.
 mock:
     cargo run -p gm-mock
+
+slides:
+    nix develop .#slidev -c npm --prefix slides run dev

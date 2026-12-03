@@ -686,8 +686,12 @@ which has worked out OK so far.
 -->
 
 ---
+layout: two-cols-header
+---
 
 # Storage
+
+::left::
 
 - Everything is cached in a B-tree.
 - a `flush` function:
@@ -695,6 +699,119 @@ which has worked out OK so far.
     - encrypts it with chacha20poly1305
     - stores it in predetermined partition
 - One DB task, DB type in a RwLock for access from elsewhere
+
+::right::
+
+<figure class="flash-map">
+  <figcaption><strong>16 MiB onboard flash</strong> · schematic</figcaption>
+  <div class="flash-row">
+    <span class="flash-block" aria-hidden="true"></span>
+    <span class="flash-offset">0x000000</span>
+    <span>Bootloader and partition table</span>
+    <span class="flash-size">36 KiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block" aria-hidden="true"></span>
+    <span class="flash-offset">0x009000</span>
+    <span>nvs · key-value storage</span>
+    <span class="flash-size">16 KiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block" aria-hidden="true"></span>
+    <span class="flash-offset">0x00D000</span>
+    <span>otadata · boot slot selection</span>
+    <span class="flash-size">8 KiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block" aria-hidden="true"></span>
+    <span class="flash-offset">0x00F000</span>
+    <span>phy_init · radio init data</span>
+    <span class="flash-size">4 KiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block flash-app" aria-hidden="true"></span>
+    <span class="flash-offset">0x010000</span>
+    <span>ota_0 · firmware slot</span>
+    <span class="flash-size">4 MiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block flash-app" aria-hidden="true"></span>
+    <span class="flash-offset">0x410000</span>
+    <span>ota_1 · firmware slot</span>
+    <span class="flash-size">4 MiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block flash-secrets" aria-hidden="true"></span>
+    <span class="flash-offset">0x810000</span>
+    <strong>secrets · encrypted Zippy DB</strong>
+    <span class="flash-size">32 KiB</span>
+  </div>
+  <div class="flash-row">
+    <span class="flash-block flash-free" aria-hidden="true"></span>
+    <span class="flash-offset">0x818000</span>
+    <span>Unpartitioned</span>
+    <span class="flash-size">7.91 MiB</span>
+  </div>
+</figure>
+
+<style>
+.flash-map {
+  --flash-rule: color-mix(in srgb, currentColor 40%, transparent);
+  margin: 0 0 0 16px;
+  font-size: 0.875rem;
+}
+
+.flash-map figcaption {
+  margin-bottom: 12px;
+}
+
+.flash-row {
+  display: grid;
+  grid-template-columns: 42px 20px 78px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 35px;
+}
+
+.flash-row::before {
+  content: '';
+  grid-area: 1 / 2;
+  border-top: 1px solid var(--flash-rule);
+}
+
+.flash-block {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  border: 1px solid var(--flash-rule);
+  border-bottom: 0;
+  background: var(--flash-fill, #94a3b84d);
+}
+
+.flash-row:last-child .flash-block {
+  border-bottom: 1px solid var(--flash-rule);
+}
+
+.flash-app {
+  --flash-fill: #818cf899;
+}
+
+.flash-secrets {
+  --flash-fill: #34d399b3;
+}
+
+.flash-free {
+  --flash-fill: transparent;
+}
+
+.flash-offset {
+  padding-left: 6px;
+  font-family: ui-monospace, monospace;
+}
+
+.flash-size {
+  padding-left: 8px;
+  white-space: nowrap;
+}
+</style>
 
 <!--
 B-Trees are ordered by key
