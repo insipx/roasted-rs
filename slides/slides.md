@@ -568,7 +568,7 @@ FIX THIS
 # Transport Protocols: UDP
 
 - For UDP, both server/client use `mbed-tls-rs-sys`, and Stream/Sink
-  implementations are shared.
+  implementations are shared between `std` and `no_std`.
 
 ```rust
 pub trait UdpSocket {
@@ -583,6 +583,10 @@ pub trait UdpSocket {
     fn poll_flush(&mut self, cx: &mut Context) -> Poll<Result<(), core::io::Error>>;
 }
 ```
+
+<!--
+mbedtls-rs-sys on both no_std and std
+-->
 
 ---
 
