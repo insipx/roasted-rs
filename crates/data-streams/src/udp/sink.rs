@@ -21,7 +21,7 @@ impl<'pcm> Sink<AudioPacketRef<'pcm>> for UdpDtlsSocket<'_> {
         let result =
             unsafe { mbedtls_ssl_write(&mut *this.ssl_context, send_buf.as_ptr(), send_buf.len()) };
 
-        // ensure partial writes are handled
+        // need to ensure partial writes are handled
         match result {
             MBEDTLS_ERR_SSL_WANT_READ | MBEDTLS_ERR_SSL_WANT_WRITE => {
                 this.poll_timer(cx);

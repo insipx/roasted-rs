@@ -74,20 +74,20 @@ First i'm going to give a short explanation of whats happening with the shot, be
 <ol class="shot-flow">
   <li>
     <strong>Shot Pull</strong>
-    Once the shot is prepared, Gaggimate streams metrics out its WebSockets endpoint.
+    Once the shot is prepared, Gaggimate streams metrics over WebSockets.
   </li>
   <li v-click.fade-in>
     <strong>Store + Derive Features</strong>
-Roasted service  computes frame deltas, store frames in SQLite, and
-    computes a shot summary of “features”.
+ Derive shot frames, store frames in SQLite, and
+    compute a shot summary of “features”.
   </li>
   <li v-click.fade-in>
     <strong>Get Feedback</strong>
-Roasted service asks TWiL-LM what to do to improve the shot.
+Ask TWiL-LM what to do to improve the shot based on features.
   </li>
   <li v-click.fade-in>
     <strong>Synthesize speech</strong>
-    Roasted service gets the feedback from TWiL and gives it to QwenTTS to compute PCM Audio.
+    Take feedback from TWiL and give to QwenTTS in order to generate audio in PCM format.
   </li>
   <li v-click.fade-in>
     <strong>Play it on Zippy</strong>
@@ -150,7 +150,7 @@ SERVICE SENDS AUDIO TO ZIPPY
 - ESP32-S3 (`512kKB` SRAM, `8MB` PSRAM, `16MB` Flash Memory)
   <img src="/audioboard.webp" alt="ESP32-S3 Audio Board" width="200" />
 
-- Macbook M1 Pro (For running local models)
+- Macbook M1 Pro (For running local models) for Qwen3-TTS and TWiL-LM
 
 - Gaggimate
   <img src="/gaggimate.webp" alt="Gaggimate" width="200" />
@@ -294,7 +294,7 @@ if let Err(e) = run()
     .gpio11(peripherals.GPIO11) // register read/writes
     .gpio12(peripherals.GPIO12) // master clock for audio chips
     .gpio13(peripherals.GPIO13) // i2s bit clock
-    .gpio14(peripherals.GPIO14) // audio frame & channel boundaries 
+    .gpio14(peripherals.GPIO14) // audio frame & channel boundaries
     .gpio15(peripherals.GPIO15) // din (audio in)
     .gpio16(peripherals.GPIO16) // dout (audio out)
     .dma(peripherals.DMA_CH0) // DMA for audio
@@ -341,18 +341,24 @@ flowchart LR
 - Explain each task in shallow detail from left to right
 
 NETWORK_STACK_RUNNER: owns the network driver and polls smoltcp/ DHCP/TCP retransmission timers
+
+
+
+i2s: Inter-Integrated Circuit Sound, streams audio data
+i2c: Inter-Integrated Circuit configures audio chips registers (volume, gain, power mode)
 -->
 
 ---
 
 # Embassy
 
-- No generics in task arguments
-- tasks feel like actors
-- measurable ram footprint
-- `async` lets peripherals run while other things happen.
-  - If the `zerocopy_channel` is full, microphone keeps recording to DMA (until
-    get desciptor error DMA )
+- No generics in task arguments.
+- Tasks feel like actors
+- Measurable ram footprint
+- `async` lets peripherals run while other stuff happens.
+  - EX: if the `zerocopy_channel` is full, microphone keeps recording to DMA (until
+    get descriptor error DMA b/c DMA is full)
+  - need to ensure DMA is drained or added to fast enough, depending on mic/playback
 
 <!--
 RAM footprint is printed out
@@ -706,6 +712,7 @@ mbedtls-rs-sys on both no_std and std
 - dTLS challenges: C FFI, handshakes, unsafe, raw pointers
   - Sink and Stream implementations
   - init with pubkey cert etc.
+- public root certificate currently hardcoded in Rust
 
 <!--
 DTLS 1.2
@@ -720,6 +727,8 @@ It's also interesting that DTLS 1.3 isn't supported at all by mbed, and the mbed
 I'm guessing DTLS isn't super popular
 
 I also think that TLS is a more fundamental piece of QUIC so my guess is that stuff like DTLS 1.3 maybe phased out? but i'm not expert in that area.
+
+**hopefully recent crypto mania doesn't deem this useless**
 -->
 
 ---
@@ -812,11 +821,14 @@ stream -> poll_next if mbedtls wantread/write
 on embassy we have it easy and can use the `schedule_wake(deadline.as_ticks(), waker)` api, but as far as i saw tokio does not expose something like that so we need to manage the timer more manually
 
 
-
 overall the dtls api can be improved, and i'd like to decouple the timer wakes from the dtls type. Further, we could make use of multiple wakers for stream/sink to make splitting the dtls udp type into stream/sink safe, which its currently not safe
 
 
 want_{read/write} returned by rust callbacks
+
+
+
+STREAM: UdpDtlSocket `poll` calls   `mbedtls_ssl_read`
 -->
 
 ---
@@ -855,6 +867,13 @@ sequenceDiagram
 
 <!--
 - `feed().await` waits for space and queues the new packet. `send().await` also flushes it.
+
+
+
+The Sink calls `mbedtls_ssl_write` in `poll_ready`
+poll_flush also polls the underlying UdpSocket to flush
+
+UDP socket kept in context that is passed to C to be unpacked
 -->
 
 ---
@@ -1122,10 +1141,10 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 
 # What Surprised Me
 
-- LLM
 - Long time to get feedback, would be nice to speed up.
-- LLM does not always give the most comprehensive feedback.
-- Have not added a conversation sequence yet.
+- audio was surprisingly trickier than I thought
+- we take a lot for granted in `std` land
+- Once the hardware is setup, Embassy is a joy to use.
 
 ---
 
@@ -1133,16 +1152,16 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 
 - lots of polish to come
 - OTA updates
-- conversation sequence
+- Conversation sequence
 - ability to create custom profiles from speech
 - ability to search for profiles others made online
 - web (tui?) interface to analyze historic shots
 - more trigger points (alarm when machine gets up to temperature)
-- display / banter
+- Display for Zippy, Zippy needs to banter more aggressively
 - More fun TTS personality (nothing against Aiden)
 - Type Update paths
 - Experimenting with different models
-- reliability improvements
+- Reliability improvements
 
 <!--
 CAPITALIZE
