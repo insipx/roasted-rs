@@ -26,4 +26,5 @@ mock:
     cargo run -p gm-mock
 
 slides:
+    nix develop .#slidev -c npm --prefix slides ci
     nix develop .#slidev -c npm --prefix slides run dev

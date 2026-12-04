@@ -7,7 +7,17 @@ title: roasted-rs
 
 ### Learnings after trying to create an espresso machine that roasts me
 
-Andrew Plaza | Software Engineer at WebAI
+### Andrew Plaza | Software Engineer at WebAI
+
+Rust Unconf | December 2026
+
+<!--
+I am andrew plaza
+
+last two months ive been working on.....
+
+I'll leave some time for Q&A b/c im sure i left gaps, i made this presentation recently
+-->
 
 ---
 
@@ -16,10 +26,13 @@ Andrew Plaza | Software Engineer at WebAI
 - I like espresso.
 - I like computers.
 - I watch too much espresso-tube.
-- Looking at charts can be boring, and I don't always feel like it
-- What if: Espresso could tell me what to do & what happened.
+- Looking at charts can be boring.
+- What if: Espresso could tell me what happened & what to do.
 
 <!--
+ADD THIS BULLET: STRONG, GOOD ESPRESSO MAKES WIFE HAPPY.
+
+i liked making espresso
 Try to sell the idea
 - learnings about embassy
 - learn embedded
@@ -40,7 +53,10 @@ layout: center
 
 ---
 
-# Live Demo
+# Demo
+<div  class="flex justify-center mt-8">
+<Youtube id="1wbUfOLrt6I" width="800" height="400"/>
+</div>
 
 <!--
 Explain what I will cover:
@@ -50,29 +66,29 @@ First i'm going to give a short explanation of whats happening with the shot, be
 
 ---
 
-# The shot and what happens (data as it goes through)
+# What Happens
 
 <ol class="shot-flow">
   <li>
     <strong>Shot Pull</strong>
-    Once the shot is prepared gaggimate streams metrics out its WebSockets endpoint.
+    Once the shot is prepared, Gaggimate streams metrics out its WebSockets endpoint.
   </li>
   <li v-click.fade-in>
     <strong>Store + Derive Features</strong>
-    the Roasted service  computes frame deltas, store frames in SQLite, and
-    computes a shot summary of "features".
+Roasted service  computes frame deltas, store frames in SQLite, and
+    computes a shot summary of “features”.
   </li>
   <li v-click.fade-in>
     <strong>Get Feedback</strong>
-        the Roasted service asks TWiL-LM what to do to improve the shot.
+Roasted service asks TWiL-LM what to do to improve the shot.
   </li>
   <li v-click.fade-in>
     <strong>Synthesize speech</strong>
-    Roasted service gets the text feedback and gives it to QwenTTS to compute PCM Audio.
+    Roasted service gets the feedback from TWiL and gives it to QwenTTS to compute PCM Audio.
   </li>
   <li v-click.fade-in>
     <strong>Play it on Zippy</strong>
-    The Roasted service streams audio from Qwen and forwards it to the UDP DTLS Sink.
+    Audio streams from Qwen and forwards to the UDP DTLS Sink.
     Zippy feeds the audio into DMA to play over the speaker.
   </li>
 </ol>
@@ -114,6 +130,16 @@ First i'm going to give a short explanation of whats happening with the shot, be
 }
 </style>
 
+<!--
+SHOT PULLED  GAGGIMATE STREAMS METRICS
+
+SERVICE STORES AND DERIVES FEATURES
+
+SERVICE ASKS LLM FOR FEEDBACK
+QWEN SYNTHESIZES SPEECH
+SERVICE SENDS AUDIO TO ZIPPY
+-->
+
 ---
 
 # Hardware
@@ -128,6 +154,10 @@ First i'm going to give a short explanation of whats happening with the shot, be
 
 <!--
 Shoutout to the gaggimate team
+you need to use the `espressif` toolchain to build
+BOILer PRESSURE, PUCK FLOW, BOILER TEMPERATURE,
+- This is my first embedded proj
+- First i'm going to give a short explanation of whats happening with the shot, before going into specific implementation details of Hardware, Embassy, DTLS, and Audio
 -->
 
 ---
@@ -168,15 +198,29 @@ Why separate service + device? Why not just collect data on ESP32 and call AI AP
 
 ---
 
+# What is Gaggimate
+
+- Open Source Project: GitHub: **jniebuhr/gaggimate**
+- Collects telemetry from an espresso machine
+- Compatible with a bunch of machines.
+- Community makes profiles for different machines, beans, shot types, etc.
+
+<!--
+PIC OF MACHINE
+-->
+
+---
+
 # Collecting Data from Gaggimate
 
 - `GaggimateState` and `ProcessStatus`types
 - `ProcessStatus` describes current state of machine: Brewing, Infusing,
   Standby, etc.
+- Spits frames out as deltas.
 - `GaggimateState` includes physical metric data at a point in time
   - `current_temperature`/`target_temperature`,
     `current_flow`/`current_pressure`/`current_weight`/`scale_connected`etc.
-- Once the service finishes collecting metrics, `features` are derived
+- Once the service finishes collecting metrics, `features` are derived.
 
 ---
 
@@ -215,6 +259,8 @@ impl Temperature {
 - median pressure
 - Flow at start vs at end
 - all roles up to a single summary type given to LLM
+
+FEATURES ARE DERIVED DATA
 -->
 
 ---
@@ -268,6 +314,10 @@ flowchart LR
 
 <!--
 - tasks reminiscent of actors
+
+- Explain each task in shallow detail from left to right
+
+NETWORK_STACK_RUNNER: owns the network driver and polls smoltcp/ DHCP/TCP retransmission timers
 -->
 
 ---
@@ -283,6 +333,8 @@ flowchart LR
 
 <!--
 RAM footprint is printed out
+
+the thing to remember/surpsied
 -->
 
 ---
@@ -331,14 +383,18 @@ let mut rng = Trng::try_new().expect("enabled rng source in main()");
 let seed = rng.next_u64();
 // `embassy_net::Stack` used to create sockets
 let (stack, runner) = embassy_net::new(
-driver,
-config,
-NET_RESOURCES.init(embassy_net::StackResources::new()),
-seed,
+    driver,
+    config,
+    NET_RESOURCES.init(embassy_net::StackResources::new()),
+    seed,
 );
 // drive embassy networking with the background runner task
 spawner.spawn(net::bg_runner(runner)?);
 ```
+
+<!--
+SPAWNING TASKS
+-->
 
 ---
 
@@ -395,7 +451,9 @@ pub enum ZippyAction {
     InitWifi(InitWifi),
     ListPorts,
     SetDaemonUrl(url::Url),
-    Listen { uuid: [u8; 16] },
+    Listen {
+        uuid: [u8; 16],
+    },
     Playback,
     EndPlayback {
         frames: usize,
@@ -500,6 +558,9 @@ where
 
 <!--
 - challenges using TCP on embedded and bare metal, and how to unite those
+
+
+FIX THIS
 -->
 
 ---
@@ -525,7 +586,7 @@ pub trait UdpSocket {
 
 ---
 
-# DTLS
+# DTLS 1,2
 
 - The audio must be secure.
 - mbedtls-rs-sys
@@ -533,6 +594,12 @@ pub trait UdpSocket {
 - dTLS challenges: C FFI, handshakes, unsafe, raw pointers
   - Sink and Stream implementations
   - init with pubkey cert etc.
+
+<!--
+DTLS 1.2
+
+mbedtls-rs-sys does not have dtls 1.3 implementation
+-->
 
 ---
 layout: center
@@ -683,6 +750,8 @@ sequenceDiagram
 <!--
 PSRAM allows memory growth if needed but I have stuck to 10 frames
 which has worked out OK so far.
+
+NOTE: PLEASE CAPITALIZE ALL FIRST LETTERS OF BULLETS :)
 -->
 
 ---
@@ -695,9 +764,9 @@ layout: two-cols-header
 
 - Everything is cached in a B-tree.
 - a `flush` function:
-    - serializes everything
-    - encrypts it with chacha20poly1305
-    - stores it in predetermined partition
+  - serializes everything
+  - encrypts it with chacha20poly1305
+  - stores it in predetermined partition
 - One DB task, DB type in a RwLock for access from elsewhere
 
 ::right::
@@ -814,6 +883,9 @@ layout: two-cols-header
 </style>
 
 <!--
+PLEASE CAPITALIZE THE LETTER A SECOND BULLET AND THOSE BULLETS
+
+
 B-Trees are ordered by key
  encrypted with chacha20poly1305
 - key permanently flashed to esp32
@@ -827,6 +899,16 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 
 ---
 
+# What went Wrong
+
+- LLM
+- DTLS
+- Long time to get feedback/slow, would be nice to speed up.
+- LLM does not always give the most comprehensive feedback.
+- have not added conversation sequence yet.
+
+---
+
 # Where is `roasted-rs` going from here?
 
 - polish
@@ -837,6 +919,11 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 - web (tui?) interface to analyze historic shots
 - more trigger points (alarm when machine gets up to temperature)
 - display / banter
+- More fun TTS personality (nothing against Aiden)
+
+<!--
+CAPITALIZE
+-->
 
 ---
 layout: center
@@ -852,3 +939,7 @@ layout: center
 - slides: https://github.com/insipx/roasted-rs/slides
 - follow my website & further progress: https://insipx.xyz
 - Gaggimate: https://shop.gaggimate.eu
+
+<!--
+CAPITALIZE
+-->
