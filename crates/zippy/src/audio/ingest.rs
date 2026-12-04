@@ -190,8 +190,6 @@ async fn run(args: &mut Args<'_>) -> Result<()> {
 
                 let i2s_rx = init_rx(i2s, dma, gpio12, gpio13, gpio14, gpio15)?;
                 let buf = recv_buf.take().unwrap();
-                // if read fails we're left with dangling point for recv_buf.
-                // The question is: how can a rx.read(buf) fail here?
                 let mut capture = i2s_rx.read(buf).map_err(|(err, _rx, buf)| {
                     *recv_buf = Some(buf);
                     anyhow!("failed to start I²S RX DMA: {err:?}")

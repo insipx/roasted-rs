@@ -203,14 +203,22 @@ Why separate service + device? Why not just collect data on ESP32 and call AI AP
 
 # What is Gaggimate
 
-- Open Source Project: GitHub: **jniebuhr/gaggimate**
+- Open-Source Project: GitHub: **jniebuhr/gaggimate**, Discord has 1K+ people
 - Collects telemetry from an espresso machine
 - Compatible with a bunch of machines.
 - Community makes profiles for different machines, beans, shot types, etc.
-- Community Discord has 1.1K+ People
+
+<div  class="flex justify-center mt-8">
+    <img src="/gm_profiles.png" alt="discord" width="350"/>
+</div>
 
 <!--
-PIC OF MACHINE
+So many profiles!
+
+- Explain gaggimate the project: add a PCB to your espresso machine
+- access large community of modders
+- compatible with a whole bunch of machines
+- incredible amount of profiels
 -->
 
 ---
@@ -218,9 +226,9 @@ PIC OF MACHINE
 # Collecting Data from Gaggimate
 
 - `GaggimateState` and `ProcessStatus`types.
-- `ProcessStatus describes the current state of the machine: Brewing, Infusing,
+- `ProcessStatus` describes the current state of the machine: Brewing, Infusing,
   Standby, etc.
-- Spits frames out as deltas.
+- Throws frames out as deltas.
 - `GaggimateState` includes physical metric data at a point in time
   - `current_temperature`/`target_temperature`,
     `current_flow`/`current_pressure`/`current_weight`/`scale_connected`etc.
@@ -276,20 +284,20 @@ if let Err(e) = run()
     .spawner(spawner)
     .timer(peripherals.TIMG0)
     .cpu(peripherals.FROM_CPU_INTR0)
-    .rw(uart)
-    .db(db)
-    .hmac(peripherals.HMAC)
-    .wifi(peripherals.WIFI)
+    .rw(uart) // uart task
+    .db(db) // db task
+    .hmac(peripherals.HMAC) // hmac for storage encryption
+    .wifi(peripherals.WIFI) // WiFi radio peripheral
     .i2s(peripherals.I2S0)
     .i2c(peripherals.I2C0)
-    .gpio10(peripherals.GPIO10)
-    .gpio11(peripherals.GPIO11)
-    .gpio12(peripherals.GPIO12)
-    .gpio13(peripherals.GPIO13)
-    .gpio14(peripherals.GPIO14)
-    .gpio15(peripherals.GPIO15)
-    .gpio16(peripherals.GPIO16)
-    .dma(peripherals.DMA_CH0)
+    .gpio10(peripherals.GPIO10) // clock for audio chip config
+    .gpio11(peripherals.GPIO11) // register read/writes
+    .gpio12(peripherals.GPIO12) // master clock for audio chips
+    .gpio13(peripherals.GPIO13) // i2s bit clock
+    .gpio14(peripherals.GPIO14) // audio frame & channel boundaries 
+    .gpio15(peripherals.GPIO15) // din (audio in)
+    .gpio16(peripherals.GPIO16) // dout (audio out)
+    .dma(peripherals.DMA_CH0) // DMA for audio
     .call()
     .await
 {
@@ -300,6 +308,17 @@ if let Err(e) = run()
 <!--
 db is the storage mod
 rw is uart
+
+
+
+Channel Boundaries: (GPIO 14)
+| Left 0 | Right 0 | Left 1 | Right 1 |
+|----- frame 0 ----|----- frame 1 ----|
+
+
+i2c: shared two-wire bus. Inter-Integrated Circuit. It’s a bus for communication between chips
+
+i2s: streams pcm samples at a steady rate. I²S stands for Inter-IC Sound. Bus for sending digital audio between chips.
 -->
 
 ---
@@ -337,8 +356,6 @@ NETWORK_STACK_RUNNER: owns the network driver and polls smoltcp/ DHCP/TCP retran
 
 <!--
 RAM footprint is printed out
-
-the thing to remember/surpsied
 -->
 
 ---
@@ -694,6 +711,15 @@ mbedtls-rs-sys on both no_std and std
 DTLS 1.2
 
 mbedtls-rs-sys does not have dtls 1.3 implementation
+
+
+DTLS was a fun one. i'm not sure why i decided to do it, other than that it would mean the audio was encrypted.
+It's also interesting that DTLS 1.3 isn't supported at all by mbed, and the mbed rust bindings do not have DTLs at all. So I had to use the C library directly and do the handshake process etc. my self.
+
+
+I'm guessing DTLS isn't super popular
+
+I also think that TLS is a more fundamental piece of QUIC so my guess is that stuff like DTLS 1.3 maybe phased out? but i'm not expert in that area.
 -->
 
 ---
@@ -833,9 +859,104 @@ sequenceDiagram
 
 ---
 
+# Zippy Audio Packet
+
+<figure class="audio-packet">
+  <div class="packet-labels">
+    <strong class="packet-header-label">Header · 3 bytes</strong>
+    <strong>PCM payload · 960 bytes</strong>
+  </div>
+  <div class="packet-fields">
+    <div class="packet-field">
+      <span class="packet-offset">Bytes 0–1</span>
+      <code class="packet-name">sequence</code>
+      <span>u16</span>
+      <span>For Ordering</span>
+    </div>
+    <div class="packet-field">
+      <span class="packet-offset">Byte 2</span>
+      <code class="packet-name">stream_id</code>
+      <span>u8</span>
+      <span>0 = microphone </span> <span>1 = playback</span>
+    </div>
+    <div class="packet-field packet-payload">
+      <span class="packet-offset">Bytes 3–962</span>
+      <code class="packet-name">pcm</code>
+      <span>Cow&lt;'a, [u8]&gt;</span>
+      <span>480 mono samples</span><span>16-bit</span><span>48 kHz</span>
+    </div>
+  </div>
+</figure>
+
+<style>
+.audio-packet {
+  --packet-rule: color-mix(in srgb, currentColor 32%, transparent);
+  margin: 4.5rem 0 0;
+}
+
+.packet-labels,
+.packet-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2.15fr;
+}
+
+.packet-labels strong {
+  margin: 0 0 10px;
+  padding: 0 12px 6px;
+  border-bottom: 2px solid var(--packet-rule);
+}
+
+.packet-header-label {
+  grid-column: span 2;
+}
+
+.packet-fields {
+  overflow: hidden;
+  border: 1px solid var(--packet-rule);
+  border-radius: 8px;
+}
+
+.packet-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  background: #818cf826;
+}
+
+.packet-field + .packet-field {
+  border-left: 1px solid var(--packet-rule);
+}
+
+.packet-payload {
+  background: #34d39926;
+}
+
+.packet-offset {
+  font-size: 0.875rem;
+}
+
+.packet-name {
+  margin: 2px 0 4px;
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+.audio-packet figcaption {
+  margin-top: 18px;
+}
+</style>
+
+<!--
+- Unwrapped by the network, ingest gets `audio chunk`, which just removes the `stream_id`
+-->
+
+---
+
 # Audio
 
-- Data buffer size: 10 frames, ~962 bytes per frame
+- Data buffer size: 10 frames, 963 bytes per frame
   - Need to ensure DMA is satisfied
 - SRAM vs PSRAM
   - Use PSRAM for zerocopy_channel
@@ -844,6 +965,7 @@ sequenceDiagram
     transit
 - All audio in one task, no bidirectional speech
 - resampling woes (zippy plays at 48 KHz, Qwen gives 24 KHz)
+- Network stalls, Qwen Stalls, DMA troubles
 
 <!--
 PSRAM allows memory growth if needed but I have stuck to 10 frames
@@ -1009,7 +1131,7 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 
 # Where is `roasted-rs` going from here?
 
-- polish
+- lots of polish to come
 - OTA updates
 - conversation sequence
 - ability to create custom profiles from speech
@@ -1019,6 +1141,8 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 - display / banter
 - More fun TTS personality (nothing against Aiden)
 - Type Update paths
+- Experimenting with different models
+- reliability improvements
 
 <!--
 CAPITALIZE
@@ -1042,3 +1166,7 @@ layout: center
 <!--
 CAPITALIZE
 -->
+
+---
+
+# Live Demo?
