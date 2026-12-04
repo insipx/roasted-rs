@@ -871,7 +871,7 @@ sequenceDiagram
       <span class="packet-offset">Bytes 0–1</span>
       <code class="packet-name">sequence</code>
       <span>u16</span>
-      <span>For Ordering</span>
+      <span>for order</span>
     </div>
     <div class="packet-field">
       <span class="packet-offset">Byte 2</span>
