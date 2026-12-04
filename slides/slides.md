@@ -17,6 +17,8 @@ I am andrew plaza
 last two months ive been working on.....
 
 I'll leave some time for Q&A b/c im sure i left gaps, i made this presentation recently
+
+want to keep it casual, if you have questions feel free to ask whenever
 -->
 
 ---
@@ -54,6 +56,7 @@ layout: center
 ---
 
 # Demo
+
 <div  class="flex justify-center mt-8">
 <Youtube id="1wbUfOLrt6I" width="800" height="400"/>
 </div>
@@ -204,6 +207,7 @@ Why separate service + device? Why not just collect data on ESP32 and call AI AP
 - Collects telemetry from an espresso machine
 - Compatible with a bunch of machines.
 - Community makes profiles for different machines, beans, shot types, etc.
+- Community Discord has 1.1K+ People
 
 <!--
 PIC OF MACHINE
@@ -213,8 +217,8 @@ PIC OF MACHINE
 
 # Collecting Data from Gaggimate
 
-- `GaggimateState` and `ProcessStatus`types
-- `ProcessStatus` describes current state of machine: Brewing, Infusing,
+- `GaggimateState` and `ProcessStatus`types.
+- `ProcessStatus describes the current state of the machine: Brewing, Infusing,
   Standby, etc.
 - Spits frames out as deltas.
 - `GaggimateState` includes physical metric data at a point in time
@@ -529,6 +533,10 @@ loop {
   adapters for tokio.
   - this way, `std` and `no_std` share the same Stream code
 
+---
+
+# Zippy Stream Shared Implementation
+
 ```rust
 impl<'a, T: 'a> ZippyStream<'a, T>
 where
@@ -559,8 +567,91 @@ where
 <!--
 - challenges using TCP on embedded and bare metal, and how to unite those
 
+Uses the Tokio -> embedded_io_async adapter
 
-FIX THIS
+
+Stream is generic over the types being sent over the wire, so can define streams of many
+types that are COBS-encoded and compatible with tokio AsyncRead or embedded_io_async ::Read traits
+
+On embedded, TcpSocket implements embedded_io `Read`
+
+on std, tokio `TcpStream` implements AsyncRead
+
+
+
+struct InnerCobsStream<S, T, const N: usize> {
+    inner: S,
+    buffer: [u8; N],
+    accumulator: CobsAccumulator<256>,
+    pending_len: usize,
+    filled: usize,
+    _marker: PhantomData<T>,
+}
+
+impl<S, T, const N: usize> InnerCobsStream<S, T, N> {
+    fn new(inner: S) -> Self {
+        Self {
+            inner,
+            buffer: [0u8; N],
+            accumulator: CobsAccumulator::new(),
+            pending_len: 0,
+            filled: 0,
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<S, T, const N: usize> InnerCobsStream<S, T, N>
+where
+    S: Read,
+    <S as embedded_io_async::ErrorType>::Error: 'static,
+    T: for<'de> serde::de::Deserialize<'de>,
+{
+    pub fn into_stream(self) -> impl Stream<Item = Result<T>> {
+        futures_util::stream::try_unfold(self, |mut state| async move {
+            let item = state.next_frame().await?;
+            Ok(item.map(|i| (i, state)))
+        })
+    }
+
+    async fn next_frame(&mut self) -> Result<Option<T>> {
+        loop {
+            let buffer = self.buffer.as_mut();
+            if self.pending_len == 0 {
+                self.filled = self
+                    .inner
+                    .read(buffer)
+                    .await
+                    .map_err(|e| DataStreamError::ReadFailed(format!("{:?}", e)))?;
+            } else {
+                self.filled = core::mem::take(&mut self.pending_len);
+            }
+            let ct = self.filled;
+            // Finished reading input
+            if ct == 0 {
+                return Ok(None);
+            }
+
+            let buf = &self.buffer[..ct];
+            let mut window = buf;
+
+            'cobs: while !window.is_empty() {
+                window = match self.accumulator.feed::<T>(window) {
+                    FeedResult::Consumed => break 'cobs,
+                    FeedResult::OverFull(new_wind) => new_wind,
+                    FeedResult::DeserError(new_wind) => new_wind,
+                    FeedResult::Success { data, remaining } => {
+                        let len = remaining.len();
+                        let start = ct - len;
+                        self.buffer.copy_within(start..ct, 0);
+                        self.pending_len = len;
+                        return Ok(Some(data));
+                    }
+                };
+            }
+        }
+    }
+}
 -->
 
 ---
@@ -590,7 +681,7 @@ mbedtls-rs-sys on both no_std and std
 
 ---
 
-# DTLS 1,2
+# DTLS 1.2
 
 - The audio must be secure.
 - mbedtls-rs-sys
@@ -637,6 +728,8 @@ sequenceDiagram
 
 <!--
 - timer allows Mbed TLS to detect lost packets and trigger retransmissions over unreliable networks like UDP.
+
+- Handshake needs to be ordered, so DTLS handles retransmissions
 -->
 
 ---
@@ -742,20 +835,25 @@ sequenceDiagram
 
 # Audio
 
-- data buffer size
-- RTOS, can't just buffer entire audio
+- Data buffer size: 10 frames, ~962 bytes per frame
+  - Need to ensure DMA is satisfied
 - SRAM vs PSRAM
-  - use PSRAM for zerocopy_channel
-- indicating the allocator (rust nightly API)
-- all audio in one task, no bidirectional speech
-- underflowing DMA buffer
-- resampling (zippy plays at 48hz, qwen gives 24hz)
+  - Use PSRAM for zerocopy_channel
+  - Need to indicate allocator for PSRAM
+  - Storing audio buffer in PSRAM gives more space to store audio while in
+    transit
+- All audio in one task, no bidirectional speech
+- resampling woes (zippy plays at 48 KHz, Qwen gives 24 KHz)
 
 <!--
 PSRAM allows memory growth if needed but I have stuck to 10 frames
 which has worked out OK so far.
 
-NOTE: PLEASE CAPITALIZE ALL FIRST LETTERS OF BULLETS :)
+Underflowing DMA Buffer
+
+Resampling: used a library called `rubato`
+
+Allocator API is nightly or just recently stabilized (ESP32 toolchain is fork needs to catchup)
 -->
 
 ---
@@ -767,10 +865,10 @@ layout: two-cols-header
 ::left::
 
 - Everything is cached in a B-tree.
-- a `flush` function:
-  - serializes everything
-  - encrypts it with chacha20poly1305
-  - stores it in predetermined partition
+- A `flush` function:
+  - Serializes everything
+  - Encrypts it with chacha20poly1305
+  - Stores it in predetermined partition
 - One DB task, DB type in a RwLock for access from elsewhere
 
 ::right::
@@ -887,9 +985,6 @@ layout: two-cols-header
 </style>
 
 <!--
-PLEASE CAPITALIZE THE LETTER A SECOND BULLET AND THOSE BULLETS
-
-
 B-Trees are ordered by key
  encrypted with chacha20poly1305
 - key permanently flashed to esp32
@@ -903,13 +998,12 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 
 ---
 
-# What went Wrong
+# What Surprised Me
 
 - LLM
-- DTLS
-- Long time to get feedback/slow, would be nice to speed up.
+- Long time to get feedback, would be nice to speed up.
 - LLM does not always give the most comprehensive feedback.
-- have not added conversation sequence yet.
+- Have not added a conversation sequence yet.
 
 ---
 
@@ -924,6 +1018,7 @@ An eFuse is a one-time programmable bit built into the chip. Programming it is c
 - more trigger points (alarm when machine gets up to temperature)
 - display / banter
 - More fun TTS personality (nothing against Aiden)
+- Type Update paths
 
 <!--
 CAPITALIZE
